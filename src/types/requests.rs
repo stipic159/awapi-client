@@ -454,3 +454,204 @@ pub struct LabelMessageRequest {
     pub message_id: String,
     pub add: bool,
 }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetProfileNameRequest {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetProfileStatusRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_in_seconds: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetProfilePictureRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base64: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StatusPrivacyDto {
+    #[default]
+    Contacts,
+    AllowList,
+    DenyList,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendTextStatusRequest {
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_argb: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font: Option<i32>,
+    #[serde(default)]
+    pub recipients: Vec<String>,
+    #[serde(default)]
+    pub privacy: StatusPrivacyDto,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendMediaStatusRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base64: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_seconds: Option<u32>,
+    #[serde(default)]
+    pub recipients: Vec<String>,
+    #[serde(default)]
+    pub privacy: StatusPrivacyDto,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RevokeStatusRequest {
+    pub message_id: String,
+    #[serde(default)]
+    pub recipients: Vec<String>,
+    #[serde(default)]
+    pub privacy: StatusPrivacyDto,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CreateChannelRequest {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MuteChannelRequest {
+    pub muted: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelReactRequest {
+    pub server_id: u64,
+    pub reaction: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelSendPollRequest {
+    pub name: String,
+    pub options: Vec<String>,
+    pub selectable_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelPollVoteRequest {
+    pub server_id: u64,
+    pub option_hashes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelEditMessageRequest {
+    pub message_id: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelDeleteMessageRequest {
+    pub message_id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelSendTextRequest {
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ForwardMessageRequest {
+    pub from_chat_jid: String,
+    pub message_id: String,
+    pub to_chat_jid: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ArchiveChatRequest {
+    pub chat_jid: String,
+    pub archive: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ClearChatRequest {
+    pub chat_jid: String,
+    pub keep_starred: bool,
+    pub delete_media: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ListRowDto {
+    pub id: String,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ListSectionDto {
+    pub title: String,
+    pub rows: Vec<ListRowDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendListRequest {
+    pub to: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub body: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub footer: Option<String>,
+    pub button_text: String,
+    pub sections: Vec<ListSectionDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendEventRequest {
+    pub to: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub start_time: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_time: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub join_link: Option<String>,
+    #[serde(default)]
+    pub extra_guests_allowed: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct JoinGroupRequest {
+    pub invite_code: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetGroupDescriptionRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetGroupMemberLabelRequest {
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetGroupShareHistoryModeRequest {
+    pub mode: String,
+}

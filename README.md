@@ -1,12 +1,12 @@
 # awapi-client
 
-Async Rust SDK for [`awapi-server`](../awapi-server) (**v0.1.2**), a multi-session WhatsApp API gateway.
+Async Rust SDK for [`awapi-server`](../awapi-server) (**v0.2.1**), a multi-session WhatsApp API gateway.
 
 `awapi-client` is lightweight and self-contained (built on `tokio`, `reqwest`, `tokio-tungstenite`, and `serde`) with no dependency on `whatsapp-rust`, `axum`, or SQLite.
 
 ## Features
 
-- **Full `awapi-server` v0.1.2 API coverage:**
+- **Full `awapi-server` v0.2.1 API coverage:**
   - **Admin (`AwapiAdminClient`):** health check, session CRUD + `PATCH`, scoped token issuance/listing/revocation, and admin proxy pool management (`/admin/proxy-pool`).
   - **Session (`AwapiClient`):** status, connect, disconnect (`204 No Content`), logout, QR & phone pairing codes (`/session/pair`), token introspection (`/session/tokens/me`), webhook config, per-session proxy, and S3 media export config.
   - **Chat:** text (with replies & mentions), reactions, edit, revoke/delete, mark read, chat presence, polls & votes, locations, and contacts.

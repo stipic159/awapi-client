@@ -8,19 +8,28 @@ use crate::config::ClientConfig;
 use crate::error::AwapiError;
 use crate::types::requests::SendMediaJsonRequest;
 use crate::types::{
-    AvatarResponse, BlockUserRequest, BlocklistResponse, BusinessProfileRequest,
-    BusinessProfileResponse, CheckUserResult, CheckUsersRequest, ContactItemDto,
-    CreateGroupRequest, DeleteMessageRequest, DownloadedMedia, EditMessageRequest,
+    AccountCappingResponse, AccountTimelockResponse, ArchiveChatRequest, AvatarResponse,
+    BlockUserRequest, BlocklistResponse, BusinessProfileRequest, BusinessProfileResponse,
+    CachedChatRecord, CachedLabelRecord, CachedMessageRecord, ChannelDeleteMessageRequest,
+    ChannelEditMessageRequest, ChannelMessageDto, ChannelMetadataDto, ChannelPollVoteRequest,
+    ChannelReactRequest, ChannelSendPollRequest, ChannelSendTextRequest, CheckUserResult,
+    CheckUsersRequest, ClearChatRequest, ContactItemDto, CreateChannelRequest, CreateGroupRequest,
+    DeleteMessageRequest, DownloadedMedia, EditMessageRequest, ForwardMessageRequest,
     GroupInfoResponse, GroupInviteLinkResponse, GroupOverviewDto, GroupParticipantsRequest,
-    GroupSettingsRequest, HealthResponse, LabelChatRequest, LabelEditRequest, LabelItemResponse,
-    LabelMessageRequest, MarkPlayedRequest, MarkReadRequest, MediaUpload, MembershipRequestItem,
-    MessageSentResponse, MuteChatRequest, OkResponse, PairCodeRequest, PairCodeResponse,
-    PinChatRequest, PinMessageRequest, PollVoteRequest, PresenceRequest, QrResponse,
-    RejectCallRequest, S3ConfigResponse, S3TestResponse, SendCarouselRequest, SendContactRequest,
-    SendLocationRequest, SendMediaMeta, SendPollRequest, SendReactionRequest, SendTemplateRequest,
-    SendTextRequest, SessionRuntimeStatus, SessionSettings, SessionSettingsPatch,
-    SessionTokenRecord, SetGroupEphemeralRequest, SetGroupJoinApprovalRequest,
-    SetGroupLockedRequest, SetGroupMemberAddModeRequest, SetGroupPhotoRequest,
+    GroupSettingsRequest, HealthResponse, JoinGroupRequest, LabelChatRequest, LabelEditRequest,
+    LabelItemResponse, LabelMessageRequest, LidMappingDto, MarkPlayedRequest, MarkReadRequest,
+    MediaUpload, MembershipRequestItem, MessageSentResponse, MuteChannelRequest, MuteChatRequest,
+    NewMessageIdResponse, OkResponse, OwnProfileResponse, PairCodeRequest, PairCodeResponse,
+    PinChatRequest, PinMessageRequest, PollVoteRequest, PresenceEntryDto, PresenceRequest,
+    QrResponse, RejectCallRequest, RevokeStatusRequest, S3ConfigResponse, S3TestResponse,
+    SendCarouselRequest, SendContactRequest, SendEventRequest, SendListRequest,
+    SendLocationRequest, SendMediaMeta, SendMediaStatusRequest, SendPollRequest,
+    SendReactionRequest, SendTemplateRequest, SendTextRequest, SendTextStatusRequest,
+    SessionRuntimeStatus, SessionSettings, SessionSettingsPatch, SessionTokenRecord,
+    SetGroupDescriptionRequest, SetGroupEphemeralRequest, SetGroupJoinApprovalRequest,
+    SetGroupLockedRequest, SetGroupMemberAddModeRequest, SetGroupMemberLabelRequest,
+    SetGroupPhotoRequest, SetGroupShareHistoryModeRequest, SetProfileNameRequest,
+    SetProfilePictureRequest, SetProfilePictureResponse, SetProfileStatusRequest,
     SetUserPrivacyRequest, StarMessageRequest, UnreadChatRequest, UpdateGroupNameRequest,
     UpdateMembershipRequestsRequest, UpdateProxyRequest, UpdateS3ConfigRequest,
     UpdateWebhookRequest, UserInfoItem, UserInfoRequest, UserPresenceSubscribeRequest,
@@ -632,6 +641,371 @@ impl AwapiClient {
 
     pub async fn reject_call(&self, req: RejectCallRequest) -> Result<OkResponse, AwapiError> {
         self.post_json("/call/reject", &req).await
+    }
+
+    // ---- Extended WAHA-compatible endpoints ----
+
+    pub async fn get_capping(&self) -> Result<AccountCappingResponse, AwapiError> {
+        self.get_json("/session/capping").await
+    }
+
+    pub async fn get_timelock(&self) -> Result<AccountTimelockResponse, AwapiError> {
+        self.get_json("/session/timelock").await
+    }
+
+    pub async fn forward_message(
+        &self,
+        req: ForwardMessageRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json("/chat/forward", &req).await
+    }
+
+    pub async fn archive_chat(&self, req: ArchiveChatRequest) -> Result<OkResponse, AwapiError> {
+        self.post_json("/chat/archive", &req).await
+    }
+
+    pub async fn clear_chat(&self, req: ClearChatRequest) -> Result<OkResponse, AwapiError> {
+        self.post_json("/chat/clear", &req).await
+    }
+
+    pub async fn delete_chat(&self, jid: &str) -> Result<OkResponse, AwapiError> {
+        self.delete_json(&format!("/chat/{jid}")).await
+    }
+
+    pub async fn send_list(&self, req: SendListRequest) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json("/chat/send/list", &req).await
+    }
+
+    pub async fn send_event(
+        &self,
+        req: SendEventRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json("/chat/send/event", &req).await
+    }
+
+    pub async fn new_message_id(&self) -> Result<NewMessageIdResponse, AwapiError> {
+        self.get_json("/chat/new-message-id").await
+    }
+
+    pub async fn list_chats(
+        &self,
+        limit: Option<usize>,
+        offset: Option<usize>,
+    ) -> Result<Vec<CachedChatRecord>, AwapiError> {
+        let mut qs = Vec::new();
+        if let Some(l) = limit {
+            qs.push(format!("limit={l}"));
+        }
+        if let Some(o) = offset {
+            qs.push(format!("offset={o}"));
+        }
+        let path = if qs.is_empty() {
+            "/chat/list".to_string()
+        } else {
+            format!("/chat/list?{}", qs.join("&"))
+        };
+        self.get_json(&path).await
+    }
+
+    pub async fn list_chat_messages(
+        &self,
+        jid: &str,
+        limit: Option<usize>,
+        before: Option<i64>,
+    ) -> Result<Vec<CachedMessageRecord>, AwapiError> {
+        let mut qs = Vec::new();
+        if let Some(l) = limit {
+            qs.push(format!("limit={l}"));
+        }
+        if let Some(b) = before {
+            qs.push(format!("before={b}"));
+        }
+        let path = if qs.is_empty() {
+            format!("/chat/{jid}/messages")
+        } else {
+            format!("/chat/{jid}/messages?{}", qs.join("&"))
+        };
+        self.get_json(&path).await
+    }
+
+    pub async fn get_chat_message(
+        &self,
+        jid: &str,
+        message_id: &str,
+    ) -> Result<CachedMessageRecord, AwapiError> {
+        self.get_json(&format!("/chat/{jid}/messages/{message_id}"))
+            .await
+    }
+
+    pub async fn join_group(
+        &self,
+        invite_code: impl Into<String>,
+    ) -> Result<serde_json::Value, AwapiError> {
+        self.post_json(
+            "/group/join",
+            &JoinGroupRequest {
+                invite_code: invite_code.into(),
+            },
+        )
+        .await
+    }
+
+    pub async fn group_join_info(
+        &self,
+        invite_code: &str,
+    ) -> Result<GroupInfoResponse, AwapiError> {
+        self.get_json(&format!("/group/join-info?invite_code={invite_code}"))
+            .await
+    }
+
+    pub async fn leave_group(&self, jid: &str) -> Result<OkResponse, AwapiError> {
+        self.post_empty(&format!("/group/{jid}/leave")).await
+    }
+
+    pub async fn set_group_description(
+        &self,
+        jid: &str,
+        description: Option<String>,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(
+            &format!("/group/{jid}/description"),
+            &SetGroupDescriptionRequest { description },
+        )
+        .await
+    }
+
+    pub async fn revoke_group_invite_link(
+        &self,
+        jid: &str,
+    ) -> Result<GroupInviteLinkResponse, AwapiError> {
+        self.post_empty(&format!("/group/{jid}/invitelink/revoke"))
+            .await
+    }
+
+    pub async fn set_group_member_label(
+        &self,
+        jid: &str,
+        label: impl Into<String>,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(
+            &format!("/group/{jid}/member-label"),
+            &SetGroupMemberLabelRequest {
+                label: label.into(),
+            },
+        )
+        .await
+    }
+
+    pub async fn set_group_share_history_mode(
+        &self,
+        jid: &str,
+        mode: impl Into<String>,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(
+            &format!("/group/{jid}/share-history-mode"),
+            &SetGroupShareHistoryModeRequest { mode: mode.into() },
+        )
+        .await
+    }
+
+    pub async fn list_lids(&self) -> Result<Vec<LidMappingDto>, AwapiError> {
+        self.get_json("/user/lids").await
+    }
+
+    pub async fn get_pn_by_lid(&self, lid: &str) -> Result<LidMappingDto, AwapiError> {
+        self.get_json(&format!("/user/lids/{lid}")).await
+    }
+
+    pub async fn get_lid_by_pn(&self, phone: &str) -> Result<LidMappingDto, AwapiError> {
+        self.get_json(&format!("/user/lids/pn/{phone}")).await
+    }
+
+    pub async fn list_presence(&self) -> Result<Vec<PresenceEntryDto>, AwapiError> {
+        self.get_json("/user/presence").await
+    }
+
+    pub async fn get_presence(&self, jid: &str) -> Result<PresenceEntryDto, AwapiError> {
+        self.get_json(&format!("/user/presence/{jid}")).await
+    }
+
+    pub async fn get_own_profile(&self) -> Result<OwnProfileResponse, AwapiError> {
+        self.get_json("/user/profile/me").await
+    }
+
+    pub async fn set_profile_name(
+        &self,
+        name: impl Into<String>,
+    ) -> Result<OkResponse, AwapiError> {
+        self.put_json(
+            "/user/profile/name",
+            &SetProfileNameRequest { name: name.into() },
+        )
+        .await
+    }
+
+    pub async fn set_profile_status(
+        &self,
+        req: SetProfileStatusRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.put_json("/user/profile/status", &req).await
+    }
+
+    pub async fn set_profile_picture(
+        &self,
+        req: SetProfilePictureRequest,
+    ) -> Result<SetProfilePictureResponse, AwapiError> {
+        self.put_json("/user/profile/picture", &req).await
+    }
+
+    pub async fn delete_profile_picture(&self) -> Result<OkResponse, AwapiError> {
+        self.delete_json("/user/profile/picture").await
+    }
+
+    pub async fn send_text_status(
+        &self,
+        req: SendTextStatusRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json("/status/text", &req).await
+    }
+
+    pub async fn send_image_status(
+        &self,
+        req: SendMediaStatusRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json("/status/image", &req).await
+    }
+
+    pub async fn send_video_status(
+        &self,
+        req: SendMediaStatusRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json("/status/video", &req).await
+    }
+
+    pub async fn revoke_status(
+        &self,
+        req: RevokeStatusRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json("/status/revoke", &req).await
+    }
+
+    pub async fn list_channels(&self) -> Result<Vec<ChannelMetadataDto>, AwapiError> {
+        self.get_json("/channel/list").await
+    }
+
+    pub async fn create_channel(
+        &self,
+        req: CreateChannelRequest,
+    ) -> Result<ChannelMetadataDto, AwapiError> {
+        self.post_json("/channel/create", &req).await
+    }
+
+    pub async fn get_channel(&self, jid: &str) -> Result<ChannelMetadataDto, AwapiError> {
+        self.get_json(&format!("/channel/{jid}")).await
+    }
+
+    pub async fn delete_channel(&self, jid: &str) -> Result<OkResponse, AwapiError> {
+        self.delete_json(&format!("/channel/{jid}")).await
+    }
+
+    pub async fn follow_channel(&self, jid: &str) -> Result<ChannelMetadataDto, AwapiError> {
+        self.post_empty(&format!("/channel/{jid}/follow")).await
+    }
+
+    pub async fn unfollow_channel(&self, jid: &str) -> Result<OkResponse, AwapiError> {
+        self.post_empty(&format!("/channel/{jid}/unfollow")).await
+    }
+
+    pub async fn mute_channel(&self, jid: &str, muted: bool) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/channel/{jid}/mute"), &MuteChannelRequest { muted })
+            .await
+    }
+
+    pub async fn get_channel_messages(
+        &self,
+        jid: &str,
+        count: Option<u32>,
+        before: Option<u64>,
+    ) -> Result<Vec<ChannelMessageDto>, AwapiError> {
+        let mut qs = Vec::new();
+        if let Some(c) = count {
+            qs.push(format!("count={c}"));
+        }
+        if let Some(b) = before {
+            qs.push(format!("before={b}"));
+        }
+        let path = if qs.is_empty() {
+            format!("/channel/{jid}/messages")
+        } else {
+            format!("/channel/{jid}/messages?{}", qs.join("&"))
+        };
+        self.get_json(&path).await
+    }
+
+    pub async fn send_channel_text(
+        &self,
+        jid: &str,
+        text: impl Into<String>,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json(
+            &format!("/channel/{jid}/send/text"),
+            &ChannelSendTextRequest { text: text.into() },
+        )
+        .await
+    }
+
+    pub async fn react_channel(
+        &self,
+        jid: &str,
+        req: ChannelReactRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/channel/{jid}/react"), &req).await
+    }
+
+    pub async fn send_channel_poll(
+        &self,
+        jid: &str,
+        req: ChannelSendPollRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json(&format!("/channel/{jid}/poll"), &req).await
+    }
+
+    pub async fn vote_channel_poll(
+        &self,
+        jid: &str,
+        req: ChannelPollVoteRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/channel/{jid}/poll/vote"), &req)
+            .await
+    }
+
+    pub async fn edit_channel_message(
+        &self,
+        jid: &str,
+        req: ChannelEditMessageRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/channel/{jid}/edit"), &req).await
+    }
+
+    pub async fn delete_channel_message(
+        &self,
+        jid: &str,
+        req: ChannelDeleteMessageRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/channel/{jid}/delete"), &req)
+            .await
+    }
+
+    pub async fn list_labels(&self) -> Result<Vec<CachedLabelRecord>, AwapiError> {
+        self.get_json("/labels").await
+    }
+
+    pub async fn list_chat_labels(&self, jid: &str) -> Result<Vec<CachedLabelRecord>, AwapiError> {
+        self.get_json(&format!("/labels/chats/{jid}")).await
+    }
+
+    pub async fn list_chats_by_label(&self, label_id: &str) -> Result<Vec<String>, AwapiError> {
+        self.get_json(&format!("/labels/{label_id}/chats")).await
     }
 
     // ---- Internal HTTP helpers ----

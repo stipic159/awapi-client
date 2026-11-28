@@ -29,8 +29,18 @@ pub enum Scope {
     ContactsManage,
     #[serde(rename = "calls:manage")]
     CallsManage,
+    #[serde(rename = "labels:read")]
+    LabelsRead,
     #[serde(rename = "labels:manage")]
     LabelsManage,
+    #[serde(rename = "channels:read")]
+    ChannelsRead,
+    #[serde(rename = "channels:manage")]
+    ChannelsManage,
+    #[serde(rename = "status:send")]
+    StatusSend,
+    #[serde(rename = "profile:manage")]
+    ProfileManage,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -100,6 +110,8 @@ pub struct SessionSettings {
     pub always_online: bool,
     #[serde(default)]
     pub auto_reject_calls: bool,
+    #[serde(default)]
+    pub store_message_history: bool,
 }
 
 impl Default for SessionSettings {
@@ -121,6 +133,7 @@ impl Default for SessionSettings {
             auto_connect: true,
             always_online: true,
             auto_reject_calls: false,
+            store_message_history: false,
         }
     }
 }
@@ -159,6 +172,8 @@ pub struct SessionSettingsPatch {
     pub always_online: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_reject_calls: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub store_message_history: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -384,4 +399,108 @@ pub struct LabelItemResponse {
 pub struct S3TestResponse {
     pub success: bool,
     pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OwnProfileResponse {
+    pub session_id: String,
+    pub phone_jid: Option<String>,
+    pub push_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SetProfilePictureResponse {
+    pub picture_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChannelMetadataDto {
+    pub jid: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub subscriber_count: u64,
+    pub verified: bool,
+    pub state: String,
+    pub picture_url: Option<String>,
+    pub preview_url: Option<String>,
+    pub invite_code: Option<String>,
+    pub role: Option<String>,
+    pub creation_time: Option<u64>,
+    pub muted: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChannelMessageDto {
+    pub message_id: Option<String>,
+    pub server_id: u64,
+    pub timestamp: u64,
+    pub message_type: String,
+    pub is_sender: bool,
+    pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewMessageIdResponse {
+    pub message_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CachedChatRecord {
+    pub session_id: String,
+    pub chat_jid: String,
+    pub name: Option<String>,
+    pub last_message_id: Option<String>,
+    pub last_message_preview: Option<String>,
+    pub last_message_ts: Option<i64>,
+    pub unread_count: i64,
+    pub archived: bool,
+    pub pinned: bool,
+    pub muted_until: Option<i64>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CachedMessageRecord {
+    pub session_id: String,
+    pub chat_jid: String,
+    pub message_id: String,
+    pub sender_jid: Option<String>,
+    pub from_me: bool,
+    pub timestamp: i64,
+    pub kind: String,
+    pub text: Option<String>,
+    pub payload_json: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CachedLabelRecord {
+    pub session_id: String,
+    pub label_id: String,
+    pub name: String,
+    pub color: i32,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LidMappingDto {
+    pub lid: String,
+    pub phone_number: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresenceEntryDto {
+    pub jid: String,
+    pub unavailable: bool,
+    pub last_seen: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccountCappingResponse {
+    pub raw: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccountTimelockResponse {
+    pub raw: serde_json::Value,
 }
