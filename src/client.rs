@@ -86,12 +86,28 @@ impl AwapiClient {
         EventStream::connect(self.base_url.clone(), self.token.clone(), self.config.clone())
     }
 
-    // ---- Health ----
+    // ---- Health & Observability ----
 
     pub async fn health(&self) -> Result<HealthResponse, AwapiError> {
         let url = format!("{}/health", self.base_url);
         let resp = self.http.get(&url).send().await?;
         parse_response(resp).await
+    }
+
+    pub async fn readyz(&self) -> Result<HealthResponse, AwapiError> {
+        let url = format!("{}/readyz", self.base_url);
+        let resp = self.http.get(&url).send().await?;
+        parse_response(resp).await
+    }
+
+    pub async fn metrics(&self) -> Result<String, AwapiError> {
+        let url = format!("{}/metrics", self.base_url);
+        let resp = self.http.get(&url).send().await?;
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(resp.text().await?);
+        }
+        Err(map_error_status(status, resp).await)
     }
 
     // ---- Session ----

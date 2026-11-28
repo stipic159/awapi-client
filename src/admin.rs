@@ -58,6 +58,12 @@ impl AwapiAdminClient {
         parse_response(resp).await
     }
 
+    pub async fn readyz(&self) -> Result<HealthResponse, AwapiError> {
+        let url = format!("{}/readyz", self.base_url);
+        let resp = self.http.get(&url).send().await?;
+        parse_response(resp).await
+    }
+
     pub async fn create_session(
         &self,
         req: CreateSessionRequest,

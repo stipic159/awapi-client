@@ -245,7 +245,13 @@ async fn admin_v0_1_2_endpoints_work() {
 #[tokio::test]
 async fn session_media_user_and_call_v0_1_2_endpoints_work() {
     let (base_url, _requests) = spawn_mock_server(|req| match (req.method.as_str(), req.target.as_str()) {
-        ("GET", "/health") => MockResponse::json("200 OK", r#"{"status":"ok","version":"0.1.2"}"#),
+        ("GET", "/health") => MockResponse::json("200 OK", r#"{"status":"ok","version":"0.2.1"}"#),
+        ("GET", "/readyz") => MockResponse::json("200 OK", r#"{"status":"ready","version":"0.2.1"}"#),
+        ("GET", "/metrics") => MockResponse {
+            status: "200 OK",
+            headers: vec![("Content-Type".into(), "text/plain; version=0.0.4; charset=utf-8".into())],
+            body: b"awapi_sessions_total{state=\"connected\"} 1\n".to_vec(),
+        },
         ("POST", "/session/logout") => MockResponse::json("200 OK", r#"{"ok":true}"#),
         ("POST", "/session/pair") => MockResponse::json("200 OK", r#"{"session_id":"sess_1","pair_code":"ABCD-EFGH"}"#),
         ("GET", "/session/webhook") | ("PUT", "/session/webhook") => MockResponse::json(
@@ -288,7 +294,9 @@ async fn session_media_user_and_call_v0_1_2_endpoints_work() {
     .await;
 
     let client = AwapiClient::new(&base_url, "sess-tok").unwrap();
-    assert_eq!(client.health().await.unwrap().version, "0.1.2");
+    assert_eq!(client.health().await.unwrap().version, "0.2.1");
+    assert_eq!(client.readyz().await.unwrap().status, "ready");
+    assert!(client.metrics().await.unwrap().contains("awapi_sessions_total"));
     assert!(client.logout().await.unwrap().ok);
     assert_eq!(
         client
