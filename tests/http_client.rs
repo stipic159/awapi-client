@@ -1,10 +1,12 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use awapi_client::{
     AddProxyRequest, AwapiAdminClient, AwapiClient, AwapiError, BlockUserRequest, CallEvent,
-    CheckUsersRequest, PairCodeRequest, RejectCallRequest, S3ConfigResponse,
-    UpdateProxyRequest, UpdateS3ConfigRequest, UpdateSessionRequest, UpdateWebhookRequest,
-    UserInfoRequest,
+    CheckUsersRequest, ClientConfig, MarkReadRequest, PairCodeRequest, RejectCallRequest,
+    S3ConfigResponse, UpdateProxyRequest, UpdateS3ConfigRequest, UpdateSessionRequest,
+    UpdateWebhookRequest, UserInfoRequest,
 };
 use chrono::Utc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -473,4 +475,577 @@ async fn maps_401_403_429_and_api_errors() {
             ..
         } if code == "bad_request"
     ));
+}
+
+#[tokio::test]
+async fn debug_redacts_tokens_and_validation_rejects_empty_inputs() {
+    let client = AwapiClient::new("http://127.0.0.1:1", "super-secret-token").unwrap();
+    let admin = AwapiAdminClient::new("http://127.0.0.1:1", "super-secret-admin").unwrap();
+
+    let client_dbg = format!("{client:?}");
+    let admin_dbg = format!("{admin:?}");
+    assert!(!client_dbg.contains("super-secret-token"));
+    assert!(client_dbg.contains("***"));
+    assert!(!admin_dbg.contains("super-secret-admin"));
+    assert!(admin_dbg.contains("***"));
+
+    assert!(matches!(
+        client.send_text_to("", "hi").await,
+        Err(AwapiError::InvalidConfig(_))
+    ));
+    assert!(matches!(
+        client.mark_read(MarkReadRequest::new("123@s.whatsapp.net", vec![])).await,
+        Err(AwapiError::InvalidConfig(_))
+    ));
+    assert!(matches!(
+        client.get_group("  ").await,
+        Err(AwapiError::InvalidConfig(_))
+    ));
+    assert!(matches!(
+        admin.delete_session("").await,
+        Err(AwapiError::InvalidConfig(_))
+    ));
+}
+
+#[tokio::test]
+async fn encodes_path_segments_and_retries_transient_errors() {
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let attempts_clone = attempts.clone();
+
+    let (base_url, requests) = spawn_mock_server(move |req| {
+        match (req.method.as_str(), req.target.as_str()) {
+            ("GET", "/session/status") => {
+                let n = attempts_clone.fetch_add(1, Ordering::SeqCst);
+                if n == 0 {
+                    MockResponse::json(
+                        "503 Service Unavailable",
+                        r#"{"error":"busy","code":"unavailable"}"#,
+                    )
+                } else {
+                    MockResponse::json(
+                        "200 OK",
+                        r#"{"session_id":"s1","name":"Bot","state":"disconnected","phone_jid":null,"qr_code":null,"pair_code":null}"#,
+                    )
+                }
+            }
+            ("POST", "/session/connect") => MockResponse::json(
+                "200 OK",
+                r#"{"session_id":"s1","name":"Bot","state":"connected","phone_jid":"7999@s.whatsapp.net","qr_code":null,"pair_code":null}"#,
+            ),
+            ("GET", "/group/bad%2Fjid%3Fx=1") => MockResponse::json(
+                "200 OK",
+                r#"{"jid":"bad/jid?x=1","subject":"Test","description":null,"owner_jid":null,"is_locked":false,"is_announce":false,"ephemeral_seconds":null,"participants":[]}"#,
+            ),
+            ("POST", "/chat/send/text") => {
+                MockResponse::json("200 OK", r#"{"message_id":"M1","chat_jid":"7999@s.whatsapp.net","timestamp":"2026-11-28T10:00:00Z"}"#)
+            }
+            _ => MockResponse::json("404 Not Found", r#"{"error":"not found","code":"not_found"}"#),
+        }
+    })
+    .await;
+
+    let cfg = ClientConfig {
+        http_retry_base_delay: Duration::from_millis(10),
+        ..ClientConfig::default().with_retries(2)
+    };
+    let client = AwapiClient::with_config(&base_url, "sess-tok", cfg).unwrap();
+
+    // ensure_connected retries 503 on /session/status, sees disconnected, and calls /session/connect
+    let st = client.ensure_connected().await.unwrap();
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    assert_eq!(st.session_id, "s1");
+
+    // Path segment with '/' and '?' is safely percent-encoded
+    let grp = client.get_group("bad/jid?x=1").await.unwrap();
+    assert_eq!(grp.jid, "bad/jid?x=1");
+
+    // send_text_to shorthand works
+    let sent = client.send_text_to("7999@s.whatsapp.net", "hello").await.unwrap();
+    assert_eq!(sent.message_id, "M1");
+
+    let recorded = requests.lock().unwrap();
+    assert!(recorded.iter().any(|r| r.target == "/group/bad%2Fjid%3Fx=1"));
+}
+
+#[tokio::test]
+async fn client_presence_registration_and_status_helpers_work() {
+    let (base_url, requests) = spawn_mock_server(|req| match (req.method.as_str(), req.target.as_str()) {
+        ("GET", "/session/status") => MockResponse::json(
+            "200 OK",
+            r#"{"session_id":"s1","name":"Bot","state":"connected","phone_jid":"7999@s.whatsapp.net","qr_code":null,"pair_code":null}"#,
+        ),
+        ("POST", "/chat/presence") => MockResponse::json("200 OK", r#"{"ok":true}"#),
+        ("POST", "/user/check") => MockResponse::json(
+            "200 OK",
+            r#"[{"jid":"79991234567@s.whatsapp.net","lid":null,"pn_jid":"79991234567@s.whatsapp.net","is_registered":true,"is_business":false}]"#,
+        ),
+        _ => MockResponse::json("404 Not Found", r#"{"error":"not found","code":"not_found"}"#),
+    })
+    .await;
+
+    let client = AwapiClient::new(&base_url, "sess-tok").unwrap();
+    assert!(client.is_connected().await.unwrap());
+    assert!(client.send_typing("7999@s.whatsapp.net").await.unwrap().ok);
+    assert!(client.send_paused("7999@s.whatsapp.net").await.unwrap().ok);
+    assert!(client.is_registered("79991234567").await.unwrap());
+    assert!(client.check_user("79991234567").await.unwrap().is_some());
+
+    let recorded = requests.lock().unwrap();
+    assert_eq!(recorded.len(), 5);
+    assert!(recorded[1].body.contains("composing"));
+    assert!(recorded[2].body.contains("paused"));
+}
+
+#[tokio::test]
+async fn waha_v0_3_0_endpoints_work() {
+    use awapi_client::{
+        ArchiveChatRequest, ChannelDeleteMessageRequest, ChannelEditMessageRequest,
+        ChannelPollVoteRequest, ChannelReactRequest, ChannelSendPollRequest, ClearChatRequest,
+        CreateChannelRequest, ForwardMessageRequest, ListRowDto, ListSectionDto,
+        RevokeStatusRequest, SendEventRequest, SendListRequest, SendMediaStatusRequest,
+        SendTextStatusRequest, SetProfilePictureRequest, SetProfileStatusRequest, StatusPrivacyDto,
+    };
+
+    let (base_url, requests) = spawn_mock_server(|req| {
+        let path = req.target.split('?').next().unwrap_or(&req.target);
+        match (req.method.as_str(), path) {
+            ("GET", "/session/capping") | ("GET", "/session/timelock") => {
+                MockResponse::json("200 OK", r#"{"raw":{"ok":true}}"#)
+            }
+            ("POST", "/chat/forward")
+            | ("POST", "/chat/send/list")
+            | ("POST", "/chat/send/event")
+            | ("POST", "/status/text")
+            | ("POST", "/status/image")
+            | ("POST", "/status/video")
+            | ("POST", "/status/revoke")
+            | ("POST", "/channel/123@newsletter/send/text")
+            | ("POST", "/channel/123@newsletter/poll") => MockResponse::json(
+                "200 OK",
+                r#"{"message_id":"MSG1","chat_jid":"7999@s.whatsapp.net","timestamp":"2026-11-28T00:00:00Z"}"#,
+            ),
+            ("POST", "/chat/archive")
+            | ("POST", "/chat/clear")
+            | ("DELETE", "/chat/7999@s.whatsapp.net")
+            | ("POST", "/group/120@g.us/leave")
+            | ("POST", "/group/120@g.us/description")
+            | ("POST", "/group/120@g.us/member-label")
+            | ("POST", "/group/120@g.us/share-history-mode")
+            | ("PUT", "/user/profile/name")
+            | ("PUT", "/user/profile/status")
+            | ("DELETE", "/user/profile/picture")
+            | ("DELETE", "/channel/123@newsletter")
+            | ("POST", "/channel/123@newsletter/unfollow")
+            | ("POST", "/channel/123@newsletter/mute")
+            | ("POST", "/channel/123@newsletter/react")
+            | ("POST", "/channel/123@newsletter/poll/vote")
+            | ("POST", "/channel/123@newsletter/edit")
+            | ("POST", "/channel/123@newsletter/delete") => MockResponse::json("200 OK", r#"{"ok":true}"#),
+            ("GET", "/chat/new-message-id") => {
+                MockResponse::json("200 OK", r#"{"message_id":"3EB012345"}"#)
+            }
+            ("GET", "/chat/list") => MockResponse::json(
+                "200 OK",
+                r#"[{"session_id":"s1","chat_jid":"7999@s.whatsapp.net","name":"Alice","last_message_id":"m1","last_message_preview":"hi","last_message_ts":1700000000,"unread_count":1,"archived":false,"pinned":false,"muted_until":null,"updated_at":"2026-11-28T00:00:00Z"}]"#,
+            ),
+            ("GET", "/chat/7999@s.whatsapp.net/messages") => MockResponse::json(
+                "200 OK",
+                r#"[{"session_id":"s1","chat_jid":"7999@s.whatsapp.net","message_id":"m1","sender_jid":"7999@s.whatsapp.net","from_me":false,"timestamp":1700000000,"kind":"text","text":"hi","payload_json":"{}"}]"#,
+            ),
+            ("GET", "/chat/7999@s.whatsapp.net/messages/m1") => MockResponse::json(
+                "200 OK",
+                r#"{"session_id":"s1","chat_jid":"7999@s.whatsapp.net","message_id":"m1","sender_jid":"7999@s.whatsapp.net","from_me":false,"timestamp":1700000000,"kind":"text","text":"hi","payload_json":"{}"}"#,
+            ),
+            ("POST", "/group/join") => MockResponse::json("200 OK", r#"{"joined":"120@g.us"}"#),
+            ("GET", "/group/join-info") => MockResponse::json(
+                "200 OK",
+                r#"{"jid":"120@g.us","subject":"Test","description":null,"owner_jid":null,"is_locked":false,"is_announce":false,"ephemeral_seconds":null,"participants":[]}"#,
+            ),
+            ("POST", "/group/120@g.us/invitelink/revoke") => MockResponse::json(
+                "200 OK",
+                r#"{"jid":"120@g.us","invite_link":"https://chat.whatsapp.com/NEW"}"#,
+            ),
+            ("GET", "/user/lids") => {
+                MockResponse::json("200 OK", r#"[{"lid":"111","phone_number":"7999"}]"#)
+            }
+            ("GET", "/user/lids/111") | ("GET", "/user/lids/pn/7999") => {
+                MockResponse::json("200 OK", r#"{"lid":"111","phone_number":"7999"}"#)
+            }
+            ("GET", "/user/presence") => MockResponse::json(
+                "200 OK",
+                r#"[{"jid":"7999@s.whatsapp.net","unavailable":false,"last_seen":null,"updated_at":"2026-11-28T00:00:00Z"}]"#,
+            ),
+            ("GET", "/user/presence/7999@s.whatsapp.net") => MockResponse::json(
+                "200 OK",
+                r#"{"jid":"7999@s.whatsapp.net","unavailable":false,"last_seen":null,"updated_at":"2026-11-28T00:00:00Z"}"#,
+            ),
+            ("GET", "/user/profile/me") => MockResponse::json(
+                "200 OK",
+                r#"{"session_id":"s1","phone_jid":"7999@s.whatsapp.net","push_name":"Bot"}"#,
+            ),
+            ("PUT", "/user/profile/picture") => {
+                MockResponse::json("200 OK", r#"{"picture_id":"pic1"}"#)
+            }
+            ("GET", "/channel/list") => MockResponse::json(
+                "200 OK",
+                r#"[{"jid":"123@newsletter","name":"News","description":null,"subscriber_count":10,"verified":false,"state":"active","picture_url":null,"preview_url":null,"invite_code":null,"role":"owner","creation_time":1700000000,"muted":false}]"#,
+            ),
+            ("POST", "/channel/create")
+            | ("GET", "/channel/123@newsletter")
+            | ("POST", "/channel/123@newsletter/follow") => MockResponse::json(
+                "200 OK",
+                r#"{"jid":"123@newsletter","name":"News","description":null,"subscriber_count":10,"verified":false,"state":"active","picture_url":null,"preview_url":null,"invite_code":null,"role":"owner","creation_time":1700000000,"muted":false}"#,
+            ),
+            ("GET", "/channel/123@newsletter/messages") => MockResponse::json(
+                "200 OK",
+                r#"[{"message_id":"M1","server_id":1,"timestamp":1700000000,"message_type":"text","is_sender":true,"text":"hello"}]"#,
+            ),
+            ("GET", "/labels") | ("GET", "/labels/chats/7999@s.whatsapp.net") => MockResponse::json(
+                "200 OK",
+                r#"[{"session_id":"s1","label_id":"l1","name":"VIP","color":1,"updated_at":"2026-11-28T00:00:00Z"}]"#,
+            ),
+            ("GET", "/labels/l1/chats") => {
+                MockResponse::json("200 OK", r#"["7999@s.whatsapp.net"]"#)
+            }
+            _ => MockResponse::json("404 Not Found", r#"{"error":"not found","code":"not_found"}"#),
+        }
+    })
+    .await;
+
+    let client = AwapiClient::new(&base_url, "sess-tok").unwrap();
+
+    assert_eq!(client.get_capping().await.unwrap().raw["ok"], true);
+    assert_eq!(client.get_timelock().await.unwrap().raw["ok"], true);
+    assert_eq!(
+        client
+            .forward_message(ForwardMessageRequest {
+                from_chat_jid: "7999@s.whatsapp.net".into(),
+                message_id: "m1".into(),
+                to_chat_jid: "7888@s.whatsapp.net".into(),
+            })
+            .await
+            .unwrap()
+            .message_id,
+        "MSG1"
+    );
+    assert!(
+        client
+            .archive_chat(ArchiveChatRequest {
+                chat_jid: "7999@s.whatsapp.net".into(),
+                archive: true,
+            })
+            .await
+            .unwrap()
+            .ok
+    );
+    assert!(
+        client
+            .clear_chat(ClearChatRequest {
+                chat_jid: "7999@s.whatsapp.net".into(),
+                keep_starred: false,
+                delete_media: false,
+            })
+            .await
+            .unwrap()
+            .ok
+    );
+    assert!(client.delete_chat("7999@s.whatsapp.net").await.unwrap().ok);
+    assert_eq!(
+        client
+            .send_list(SendListRequest {
+                to: "7999@s.whatsapp.net".into(),
+                title: Some("Menu".into()),
+                body: "Pick one".into(),
+                footer: None,
+                button_text: "Open".into(),
+                sections: vec![ListSectionDto {
+                    title: "Main".into(),
+                    rows: vec![ListRowDto {
+                        id: "r1".into(),
+                        title: "Option 1".into(),
+                        description: None,
+                    }],
+                }],
+            })
+            .await
+            .unwrap()
+            .message_id,
+        "MSG1"
+    );
+    assert_eq!(
+        client
+            .send_event(SendEventRequest {
+                to: "7999@s.whatsapp.net".into(),
+                name: "Sync".into(),
+                description: None,
+                start_time: 1700000000,
+                end_time: None,
+                location_name: None,
+                join_link: None,
+                extra_guests_allowed: false,
+            })
+            .await
+            .unwrap()
+            .message_id,
+        "MSG1"
+    );
+    assert_eq!(client.new_message_id().await.unwrap().message_id, "3EB012345");
+    assert_eq!(client.list_chats(Some(10), Some(0)).await.unwrap().len(), 1);
+    assert_eq!(
+        client
+            .list_chat_messages("7999@s.whatsapp.net", Some(10), None)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        client
+            .get_chat_message("7999@s.whatsapp.net", "m1")
+            .await
+            .unwrap()
+            .message_id,
+        "m1"
+    );
+
+    assert_eq!(client.join_group("CODE123").await.unwrap()["joined"], "120@g.us");
+    assert_eq!(client.group_join_info("CODE123").await.unwrap().jid, "120@g.us");
+    assert!(client.leave_group("120@g.us").await.unwrap().ok);
+    assert!(
+        client
+            .set_group_description("120@g.us", Some("Desc".into()))
+            .await
+            .unwrap()
+            .ok
+    );
+    assert!(
+        client
+            .revoke_group_invite_link("120@g.us")
+            .await
+            .unwrap()
+            .invite_link
+            .ends_with("NEW")
+    );
+    assert!(
+        client
+            .set_group_member_label("120@g.us", "Mod")
+            .await
+            .unwrap()
+            .ok
+    );
+    assert!(
+        client
+            .set_group_share_history_mode("120@g.us", "all")
+            .await
+            .unwrap()
+            .ok
+    );
+
+    assert_eq!(client.list_lids().await.unwrap().len(), 1);
+    assert_eq!(client.get_pn_by_lid("111").await.unwrap().phone_number, "7999");
+    assert_eq!(client.get_lid_by_pn("7999").await.unwrap().lid, "111");
+    assert_eq!(client.list_presence().await.unwrap().len(), 1);
+    assert!(!client.get_presence("7999@s.whatsapp.net").await.unwrap().unavailable);
+
+    assert_eq!(
+        client.get_own_profile().await.unwrap().push_name.as_deref(),
+        Some("Bot")
+    );
+    assert!(client.set_profile_name("NewBot").await.unwrap().ok);
+    assert!(
+        client
+            .set_profile_status(SetProfileStatusRequest {
+                text: Some("Busy".into()),
+                emoji: None,
+                expires_in_seconds: None,
+            })
+            .await
+            .unwrap()
+            .ok
+    );
+    assert_eq!(
+        client
+            .set_profile_picture(SetProfilePictureRequest {
+                base64: Some("AQID".into()),
+                url: None,
+            })
+            .await
+            .unwrap()
+            .picture_id,
+        "pic1"
+    );
+    assert!(client.delete_profile_picture().await.unwrap().ok);
+
+    assert_eq!(
+        client
+            .send_text_status(SendTextStatusRequest {
+                text: "Hello".into(),
+                background_argb: None,
+                font: None,
+                recipients: vec![],
+                privacy: StatusPrivacyDto::Contacts,
+            })
+            .await
+            .unwrap()
+            .message_id,
+        "MSG1"
+    );
+    assert_eq!(
+        client
+            .send_image_status(SendMediaStatusRequest {
+                base64: Some("AQID".into()),
+                url: None,
+                caption: None,
+                duration_seconds: None,
+                recipients: vec![],
+                privacy: StatusPrivacyDto::Contacts,
+            })
+            .await
+            .unwrap()
+            .message_id,
+        "MSG1"
+    );
+    assert_eq!(
+        client
+            .send_video_status(SendMediaStatusRequest {
+                base64: Some("AQID".into()),
+                url: None,
+                caption: None,
+                duration_seconds: Some(5),
+                recipients: vec![],
+                privacy: StatusPrivacyDto::Contacts,
+            })
+            .await
+            .unwrap()
+            .message_id,
+        "MSG1"
+    );
+    assert_eq!(
+        client
+            .revoke_status(RevokeStatusRequest {
+                message_id: "MSG1".into(),
+                recipients: vec![],
+                privacy: StatusPrivacyDto::Contacts,
+            })
+            .await
+            .unwrap()
+            .message_id,
+        "MSG1"
+    );
+
+    assert_eq!(client.list_channels().await.unwrap().len(), 1);
+    assert_eq!(
+        client
+            .create_channel(CreateChannelRequest {
+                name: "News".into(),
+                description: None,
+            })
+            .await
+            .unwrap()
+            .jid,
+        "123@newsletter"
+    );
+    assert_eq!(client.get_channel("123@newsletter").await.unwrap().name, "News");
+    assert!(client.follow_channel("123@newsletter").await.unwrap().jid == "123@newsletter");
+    assert!(client.unfollow_channel("123@newsletter").await.unwrap().ok);
+    assert!(client.mute_channel("123@newsletter", true).await.unwrap().ok);
+    assert_eq!(
+        client
+            .get_channel_messages("123@newsletter", Some(10), None)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        client
+            .send_channel_text("123@newsletter", "post")
+            .await
+            .unwrap()
+            .message_id,
+        "MSG1"
+    );
+    assert!(
+        client
+            .react_channel(
+                "123@newsletter",
+                ChannelReactRequest {
+                    server_id: 1,
+                    reaction: "👍".into(),
+                }
+            )
+            .await
+            .unwrap()
+            .ok
+    );
+    assert_eq!(
+        client
+            .send_channel_poll(
+                "123@newsletter",
+                ChannelSendPollRequest {
+                    name: "Q?".into(),
+                    options: vec!["A".into(), "B".into()],
+                    selectable_count: 1,
+                }
+            )
+            .await
+            .unwrap()
+            .message_id,
+        "MSG1"
+    );
+    assert!(
+        client
+            .vote_channel_poll(
+                "123@newsletter",
+                ChannelPollVoteRequest {
+                    server_id: 1,
+                    option_hashes: vec!["00".repeat(32)],
+                }
+            )
+            .await
+            .unwrap()
+            .ok
+    );
+    assert!(
+        client
+            .edit_channel_message(
+                "123@newsletter",
+                ChannelEditMessageRequest {
+                    message_id: "M1".into(),
+                    text: "edited".into(),
+                }
+            )
+            .await
+            .unwrap()
+            .ok
+    );
+    assert!(
+        client
+            .delete_channel_message(
+                "123@newsletter",
+                ChannelDeleteMessageRequest {
+                    message_id: "M1".into(),
+                }
+            )
+            .await
+            .unwrap()
+            .ok
+    );
+    assert!(client.delete_channel("123@newsletter").await.unwrap().ok);
+
+    assert_eq!(client.list_labels().await.unwrap().len(), 1);
+    assert_eq!(
+        client
+            .list_chat_labels("7999@s.whatsapp.net")
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        client.list_chats_by_label("l1").await.unwrap(),
+        vec!["7999@s.whatsapp.net"]
+    );
+
+    assert!(requests.lock().unwrap().len() >= 45);
 }
