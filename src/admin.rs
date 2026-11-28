@@ -1,9 +1,8 @@
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use std::fmt;
 
-use crate::client::{parse_empty_response, parse_response};
 use crate::config::ClientConfig;
 use crate::error::AwapiError;
+use crate::http::{HttpTransport, require_non_empty};
 use crate::types::{
     AddProxyRequest, CreateSessionRequest, CreateSessionResponse, CreateTokenRequest,
     CreateTokenResponse, HealthResponse, ProxyRecord, SessionRecord, SessionTokenRecord,
@@ -12,9 +11,16 @@ use crate::types::{
 
 #[derive(Clone)]
 pub struct AwapiAdminClient {
-    base_url: String,
-    admin_token: String,
-    http: reqwest::Client,
+    transport: HttpTransport,
+}
+
+impl fmt::Debug for AwapiAdminClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AwapiAdminClient")
+            .field("base_url", &self.transport.base_url)
+            .field("admin_token", &"***")
+            .finish()
+    }
 }
 
 impl AwapiAdminClient {
@@ -31,48 +37,36 @@ impl AwapiAdminClient {
         config: ClientConfig,
     ) -> Result<Self, AwapiError> {
         let base_url = base_url.into().trim_end_matches('/').to_string();
-        if base_url.is_empty() {
-            return Err(AwapiError::InvalidConfig("base_url cannot be empty".into()));
-        }
+        require_non_empty("base_url", &base_url)?;
         let admin_token = admin_token.into();
-        if admin_token.trim().is_empty() {
-            return Err(AwapiError::InvalidConfig(
-                "admin_token cannot be empty".into(),
-            ));
-        }
+        require_non_empty("admin_token", &admin_token)?;
 
-        let http = reqwest::Client::builder()
-            .timeout(config.request_timeout)
-            .build()?;
+        let transport = HttpTransport::new(base_url, admin_token, config)?;
+        Ok(Self { transport })
+    }
 
-        Ok(Self {
-            base_url,
-            admin_token,
-            http,
-        })
+    pub fn base_url(&self) -> &str {
+        &self.transport.base_url
     }
 
     pub async fn health(&self) -> Result<HealthResponse, AwapiError> {
-        let url = format!("{}/health", self.base_url);
-        let resp = self.http.get(&url).send().await?;
-        parse_response(resp).await
+        self.transport.get_public_json("/health").await
     }
 
     pub async fn readyz(&self) -> Result<HealthResponse, AwapiError> {
-        let url = format!("{}/readyz", self.base_url);
-        let resp = self.http.get(&url).send().await?;
-        parse_response(resp).await
+        self.transport.get_public_json("/readyz").await
     }
 
     pub async fn create_session(
         &self,
         req: CreateSessionRequest,
     ) -> Result<CreateSessionResponse, AwapiError> {
-        self.post_json("/admin/sessions", &req).await
+        require_non_empty("name", &req.name)?;
+        self.transport.post_json("/admin/sessions", &req).await
     }
 
     pub async fn list_sessions(&self) -> Result<Vec<SessionRecord>, AwapiError> {
-        self.get_json("/admin/sessions").await
+        self.transport.get_json("/admin/sessions").await
     }
 
     pub async fn update_session(
@@ -80,13 +74,19 @@ impl AwapiAdminClient {
         session_id: &str,
         req: UpdateSessionRequest,
     ) -> Result<SessionRecord, AwapiError> {
-        self.patch_json(&format!("/admin/sessions/{session_id}"), &req)
-            .await
+        require_non_empty("session_id", session_id)?;
+        let url = self
+            .transport
+            .build_url_segments(&["admin", "sessions", session_id], &[])?;
+        self.transport.patch_json_url(url, &req).await
     }
 
     pub async fn delete_session(&self, session_id: &str) -> Result<(), AwapiError> {
-        self.delete_empty(&format!("/admin/sessions/{session_id}"))
-            .await
+        require_non_empty("session_id", session_id)?;
+        let url = self
+            .transport
+            .build_url_segments(&["admin", "sessions", session_id], &[])?;
+        self.transport.delete_empty_url(url).await
     }
 
     pub async fn create_session_token(
@@ -94,16 +94,23 @@ impl AwapiAdminClient {
         session_id: &str,
         req: CreateTokenRequest,
     ) -> Result<CreateTokenResponse, AwapiError> {
-        self.post_json(&format!("/admin/sessions/{session_id}/tokens"), &req)
-            .await
+        require_non_empty("session_id", session_id)?;
+        require_non_empty("name", &req.name)?;
+        let url = self
+            .transport
+            .build_url_segments(&["admin", "sessions", session_id, "tokens"], &[])?;
+        self.transport.post_json_url(url, &req).await
     }
 
     pub async fn list_session_tokens(
         &self,
         session_id: &str,
     ) -> Result<Vec<SessionTokenRecord>, AwapiError> {
-        self.get_json(&format!("/admin/sessions/{session_id}/tokens"))
-            .await
+        require_non_empty("session_id", session_id)?;
+        let url = self
+            .transport
+            .build_url_segments(&["admin", "sessions", session_id, "tokens"], &[])?;
+        self.transport.get_json_url(url).await
     }
 
     pub async fn revoke_session_token(
@@ -111,87 +118,43 @@ impl AwapiAdminClient {
         session_id: &str,
         token_id: &str,
     ) -> Result<(), AwapiError> {
-        self.delete_empty(&format!("/admin/sessions/{session_id}/tokens/{token_id}"))
-            .await
+        require_non_empty("session_id", session_id)?;
+        require_non_empty("token_id", token_id)?;
+        let url = self.transport.build_url_segments(
+            &["admin", "sessions", session_id, "tokens", token_id],
+            &[],
+        )?;
+        self.transport.delete_empty_url(url).await
     }
 
     pub async fn add_proxy(&self, req: AddProxyRequest) -> Result<ProxyRecord, AwapiError> {
-        self.post_json("/admin/proxy-pool", &req).await
+        require_non_empty("url", &req.url)?;
+        self.transport.post_json("/admin/proxy-pool", &req).await
     }
 
     pub async fn list_proxies(&self) -> Result<Vec<ProxyRecord>, AwapiError> {
-        self.get_json("/admin/proxy-pool").await
+        self.transport.get_json("/admin/proxy-pool").await
     }
 
     pub async fn delete_proxy(&self, proxy_id: &str) -> Result<(), AwapiError> {
-        self.delete_empty(&format!("/admin/proxy-pool/{proxy_id}"))
-            .await
+        require_non_empty("proxy_id", proxy_id)?;
+        let url = self
+            .transport
+            .build_url_segments(&["admin", "proxy-pool", proxy_id], &[])?;
+        self.transport.delete_empty_url(url).await
     }
 
     pub async fn release_session_proxy(
         &self,
         session_id: &str,
     ) -> Result<SessionRecord, AwapiError> {
-        self.post_json(
-            &format!("/admin/sessions/{session_id}/proxy-pool/release"),
-            &serde_json::json!({}),
-        )
-        .await
-    }
-
-    // ---- Internal HTTP helpers ----
-
-    async fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T, AwapiError> {
-        let url = format!("{}{}", self.base_url, path);
-        let resp = self
-            .http
-            .get(&url)
-            .bearer_auth(&self.admin_token)
-            .send()
-            .await?;
-        parse_response(resp).await
-    }
-
-    async fn post_json<B: Serialize, T: DeserializeOwned>(
-        &self,
-        path: &str,
-        body: &B,
-    ) -> Result<T, AwapiError> {
-        let url = format!("{}{}", self.base_url, path);
-        let resp = self
-            .http
-            .post(&url)
-            .bearer_auth(&self.admin_token)
-            .json(body)
-            .send()
-            .await?;
-        parse_response(resp).await
-    }
-
-    async fn patch_json<B: Serialize, T: DeserializeOwned>(
-        &self,
-        path: &str,
-        body: &B,
-    ) -> Result<T, AwapiError> {
-        let url = format!("{}{}", self.base_url, path);
-        let resp = self
-            .http
-            .patch(&url)
-            .bearer_auth(&self.admin_token)
-            .json(body)
-            .send()
-            .await?;
-        parse_response(resp).await
-    }
-
-    async fn delete_empty(&self, path: &str) -> Result<(), AwapiError> {
-        let url = format!("{}{}", self.base_url, path);
-        let resp = self
-            .http
-            .delete(&url)
-            .bearer_auth(&self.admin_token)
-            .send()
-            .await?;
-        parse_empty_response(resp).await
+        require_non_empty("session_id", session_id)?;
+        let url = self.transport.build_url_segments(
+            &["admin", "sessions", session_id, "proxy-pool", "release"],
+            &[],
+        )?;
+        self.transport
+            .post_json_url(url, &serde_json::json!({}))
+            .await
     }
 }

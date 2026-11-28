@@ -213,3 +213,49 @@ fn deserializes_v0_1_2_models_and_serializes_patch() {
     let patch_json = serde_json::to_value(&patch).unwrap();
     assert_eq!(patch_json, serde_json::json!({"name": "Renamed"}));
 }
+
+#[test]
+fn event_and_message_helpers_work() {
+    let ev: AwapiEvent = serde_json::from_str(
+        r#"{
+            "type": "message",
+            "id": "MSG200",
+            "session_id": "sess-1",
+            "chat_jid": "120363000000000000@g.us",
+            "sender_jid": "79991234567@s.whatsapp.net",
+            "sender_pn": null,
+            "push_name": "Bob",
+            "from_me": false,
+            "is_group": true,
+            "timestamp": "2026-11-28T10:02:00Z",
+            "reply_to_id": "MSG123",
+            "mentioned_jids": ["79990000000:1@s.whatsapp.net"],
+            "text": null,
+            "media": {
+                "kind": "audio",
+                "mimetype": "audio/ogg; codecs=opus",
+                "filename": null,
+                "size": 12345,
+                "caption": null,
+                "is_voice_note": true,
+                "media_handle": "abc.def"
+            },
+            "location": null,
+            "poll": null
+        }"#,
+    )
+    .unwrap();
+
+    assert_eq!(ev.session_id(), Some("sess-1"));
+    let msg = ev.as_message().unwrap();
+    assert!(msg.is_reply());
+    assert!(msg.has_media());
+    assert!(msg.is_voice_note());
+    assert!(msg.is_mentioned("79990000000"));
+    assert!(!msg.is_mentioned("79991111111"));
+    assert_eq!(msg.sender_phone(), Some("79991234567"));
+
+    let lagged: AwapiEvent = serde_json::from_str(r#"{"type":"lagged","skipped":3}"#).unwrap();
+    assert_eq!(lagged.session_id(), None);
+    assert!(lagged.as_message().is_none());
+}

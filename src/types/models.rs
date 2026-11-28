@@ -41,6 +41,14 @@ pub enum Scope {
     StatusSend,
     #[serde(rename = "profile:manage")]
     ProfileManage,
+    #[serde(rename = "business:read")]
+    BusinessRead,
+    #[serde(rename = "business:manage")]
+    BusinessManage,
+    #[serde(rename = "community:read")]
+    CommunityRead,
+    #[serde(rename = "community:manage")]
+    CommunityManage,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,6 +93,8 @@ pub struct SessionSettings {
     #[serde(default = "default_true")]
     pub allow_contacts_manage: bool,
     #[serde(default = "default_true")]
+    pub allow_business_manage: bool,
+    #[serde(default = "default_true")]
     pub process_incoming_messages: bool,
     #[serde(default = "default_true")]
     pub process_stories: bool,
@@ -120,6 +130,7 @@ impl Default for SessionSettings {
             allow_send_messages: true,
             allow_groups_manage: true,
             allow_contacts_manage: true,
+            allow_business_manage: true,
             process_incoming_messages: true,
             process_stories: true,
             process_receipts: true,
@@ -146,6 +157,8 @@ pub struct SessionSettingsPatch {
     pub allow_groups_manage: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_contacts_manage: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allow_business_manage: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub process_incoming_messages: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -503,4 +516,113 @@ pub struct AccountCappingResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AccountTimelockResponse {
     pub raw: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BusinessPriceDto {
+    pub amount_1000: i64,
+    pub currency: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BusinessProductImageDto {
+    pub id: Option<String>,
+    pub request_image_url: Option<String>,
+    pub original_image_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BusinessProductDto {
+    pub id: String,
+    pub retailer_id: Option<String>,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub url: Option<String>,
+    pub price: Option<BusinessPriceDto>,
+    pub is_hidden: Option<bool>,
+    pub availability: Option<String>,
+    pub review_status: Option<String>,
+    pub max_available: Option<i64>,
+    pub images: Vec<BusinessProductImageDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BusinessCatalogResponse {
+    pub products: Vec<BusinessProductDto>,
+    pub after_cursor: Option<String>,
+    pub before_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BusinessCollectionDto {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub review_status: Option<String>,
+    pub products: Vec<BusinessProductDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BusinessCollectionsResponse {
+    pub collections: Vec<BusinessCollectionDto>,
+    pub after_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BusinessOrderItemDto {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub price: Option<BusinessPriceDto>,
+    pub quantity: Option<i64>,
+    pub images: Vec<BusinessProductImageDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BusinessOrderResponse {
+    pub order_id: String,
+    pub creation_timestamp: Option<i64>,
+    pub products: Vec<BusinessOrderItemDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommunityOverviewDto {
+    pub id: String,
+    pub subject: Option<String>,
+    pub participant_count: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommunitySubgroupDto {
+    pub id: String,
+    pub subject: String,
+    pub participant_count: Option<u32>,
+    pub creation: Option<u64>,
+    pub owner: Option<String>,
+    pub is_default_sub_group: bool,
+    pub is_general_chat: bool,
+    pub is_hidden_group: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubgroupFailureDto {
+    pub jid: String,
+    pub code: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LinkSubgroupsResponse {
+    pub linked_jids: Vec<String>,
+    pub failed_groups: Vec<SubgroupFailureDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnlinkSubgroupsResponse {
+    pub unlinked_jids: Vec<String>,
+    pub failed_groups: Vec<SubgroupFailureDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChannelFollowerDto {
+    pub jid: String,
+    pub phone_jid: Option<String>,
+    pub role: String,
 }

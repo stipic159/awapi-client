@@ -9,6 +9,8 @@ pub enum MediaKind {
     Audio,
     Document,
     Sticker,
+    Ptv,
+    Gif,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

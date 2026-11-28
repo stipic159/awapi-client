@@ -4,10 +4,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::client::AwapiClient;
 use crate::error::AwapiError;
+use crate::jid::{JidKind, classify_jid, is_lid_jid, is_pn_jid, jid_user, same_user};
 
 use super::media::MediaMeta;
 use super::models::{MessageSentResponse, OkResponse, SessionState};
-use super::requests::{MarkReadRequest, RejectCallRequest, SendReactionRequest, SendTextRequest};
+use super::requests::{
+    MarkReadRequest, PresenceRequest, RejectCallRequest, SendReactionRequest, SendTextRequest,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LocationData {
@@ -46,6 +49,84 @@ pub struct IncomingMessage {
 impl IncomingMessage {
     pub fn text(&self) -> Option<&str> {
         self.text.as_deref()
+    }
+
+    /// Returns the classification of `chat_jid` (`Pn`, `Lid`, `Group`, etc.).
+    pub fn chat_kind(&self) -> JidKind {
+        classify_jid(&self.chat_jid)
+    }
+
+    /// Returns the classification of `sender_jid` (`Pn`, `Lid`, etc.).
+    pub fn sender_kind(&self) -> JidKind {
+        classify_jid(&self.sender_jid)
+    }
+
+    /// Returns `true` if `sender_jid` is a `@lid` JID.
+    pub fn is_from_lid(&self) -> bool {
+        is_lid_jid(&self.sender_jid)
+    }
+
+    /// Returns the sender's phone number if present in `sender_pn` or extractable from `sender_jid` (`@s.whatsapp.net`).
+    pub fn sender_phone(&self) -> Option<&str> {
+        if let Some(pn) = self.sender_pn.as_deref() {
+            return Some(pn);
+        }
+        if is_pn_jid(&self.sender_jid) {
+            return jid_user(&self.sender_jid);
+        }
+        None
+    }
+
+    /// Returns `true` if `my_jid_or_pn` is listed in `mentioned_jids` (comparing by user part).
+    pub fn is_mentioned(&self, my_jid_or_pn: &str) -> bool {
+        self.mentioned_jids
+            .iter()
+            .any(|jid| same_user(jid, my_jid_or_pn))
+    }
+
+    /// Returns `true` if this message is a reply to another message.
+    pub fn is_reply(&self) -> bool {
+        self.reply_to_id.is_some()
+    }
+
+    /// Returns `true` if this message has a media attachment.
+    pub fn has_media(&self) -> bool {
+        self.media.is_some()
+    }
+
+    /// Returns `true` if this message is a voice note.
+    pub fn is_voice_note(&self) -> bool {
+        self.media.as_ref().is_some_and(|m| m.is_voice_note)
+    }
+
+    /// Sends a "composing" (typing) chat presence indicator in `self.chat_jid`.
+    pub async fn typing(&self, client: &AwapiClient) -> Result<OkResponse, AwapiError> {
+        client
+            .set_presence(PresenceRequest {
+                to: self.chat_jid.clone(),
+                state: ChatPresenceKind::Composing,
+            })
+            .await
+    }
+
+    /// Sends a "recording" chat presence indicator in `self.chat_jid`.
+    pub async fn recording(&self, client: &AwapiClient) -> Result<OkResponse, AwapiError> {
+        client
+            .set_presence(PresenceRequest {
+                to: self.chat_jid.clone(),
+                state: ChatPresenceKind::Recording,
+            })
+            .await
+    }
+
+    /// Sends a "paused" chat presence indicator in `self.chat_jid`.
+    pub async fn stop_typing(&self, client: &AwapiClient) -> Result<OkResponse, AwapiError> {
+        client
+            .set_presence(PresenceRequest {
+                to: self.chat_jid.clone(),
+                state: ChatPresenceKind::Paused,
+            })
+            .await
     }
 
     pub async fn reply(
@@ -214,4 +295,29 @@ pub enum AwapiEvent {
     },
     #[serde(other)]
     Unknown,
+}
+
+impl AwapiEvent {
+    /// Returns the `session_id` associated with this event, if applicable.
+    pub fn session_id(&self) -> Option<&str> {
+        match self {
+            AwapiEvent::SessionStatus { session_id, .. } => Some(session_id),
+            AwapiEvent::Message(ev) => Some(&ev.session_id),
+            AwapiEvent::Reaction(ev) => Some(&ev.session_id),
+            AwapiEvent::MessageEdited(ev) => Some(&ev.session_id),
+            AwapiEvent::MessageDeleted(ev) => Some(&ev.session_id),
+            AwapiEvent::Receipt(ev) => Some(&ev.session_id),
+            AwapiEvent::ChatPresence(ev) => Some(&ev.session_id),
+            AwapiEvent::Call(ev) => Some(&ev.session_id),
+            AwapiEvent::Lagged { .. } | AwapiEvent::Unknown => None,
+        }
+    }
+
+    /// Returns a reference to the inner `IncomingMessage` if this is `AwapiEvent::Message`.
+    pub fn as_message(&self) -> Option<&IncomingMessage> {
+        match self {
+            AwapiEvent::Message(msg) => Some(msg),
+            _ => None,
+        }
+    }
 }

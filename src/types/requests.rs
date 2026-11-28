@@ -105,7 +105,7 @@ pub struct CreateTokenRequest {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct SendTextRequest {
     pub to: String,
     pub text: String,
@@ -119,7 +119,17 @@ pub struct SendTextRequest {
     pub mentioned_jids: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+impl SendTextRequest {
+    pub fn new(to: impl Into<String>, text: impl Into<String>) -> Self {
+        Self {
+            to: to.into(),
+            text: text.into(),
+            ..Default::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct SendReactionRequest {
     pub to: String,
     pub message_id: String,
@@ -130,14 +140,43 @@ pub struct SendReactionRequest {
     pub participant_jid: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+impl SendReactionRequest {
+    pub fn new(
+        to: impl Into<String>,
+        message_id: impl Into<String>,
+        emoji: impl Into<String>,
+    ) -> Self {
+        Self {
+            to: to.into(),
+            message_id: message_id.into(),
+            emoji: emoji.into(),
+            ..Default::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct EditMessageRequest {
     pub to: String,
     pub message_id: String,
     pub text: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+impl EditMessageRequest {
+    pub fn new(
+        to: impl Into<String>,
+        message_id: impl Into<String>,
+        text: impl Into<String>,
+    ) -> Self {
+        Self {
+            to: to.into(),
+            message_id: message_id.into(),
+            text: text.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct DeleteMessageRequest {
     pub to: String,
     pub message_id: String,
@@ -147,12 +186,32 @@ pub struct DeleteMessageRequest {
     pub participant_jid: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+impl DeleteMessageRequest {
+    pub fn new(to: impl Into<String>, message_id: impl Into<String>) -> Self {
+        Self {
+            to: to.into(),
+            message_id: message_id.into(),
+            ..Default::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct MarkReadRequest {
     pub to: String,
     pub message_ids: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sender_jid: Option<String>,
+}
+
+impl MarkReadRequest {
+    pub fn new(to: impl Into<String>, message_ids: Vec<String>) -> Self {
+        Self {
+            to: to.into(),
+            message_ids,
+            sender_jid: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -247,7 +306,7 @@ pub struct GroupParticipantsRequest {
     pub participants: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct GroupSettingsRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
@@ -460,7 +519,7 @@ pub struct SetProfileNameRequest {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct SetProfileStatusRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -470,7 +529,7 @@ pub struct SetProfileStatusRequest {
     pub expires_in_seconds: Option<u64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct SetProfilePictureRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base64: Option<String>,
@@ -654,4 +713,250 @@ pub struct SetGroupMemberLabelRequest {
 #[derive(Debug, Clone, Serialize)]
 pub struct SetGroupShareHistoryModeRequest {
     pub mode: String,
+}
+
+// ---- Rich Messages ----
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendLiveLocationRequest {
+    pub to: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accuracy_in_meters: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed_in_mps: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub degrees_clockwise: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sequence_number: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jpeg_thumbnail_base64: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendQuizRequest {
+    pub to: String,
+    pub question: String,
+    pub options: Vec<String>,
+    pub correct_option: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendLinkPreviewRequest {
+    pub to: String,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matched_text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jpeg_thumbnail_base64: Option<String>,
+}
+
+// ---- Business ----
+
+#[derive(Debug, Clone, Default)]
+pub struct BusinessCatalogQuery {
+    pub jid: Option<String>,
+    pub limit: Option<u32>,
+    pub after: Option<String>,
+    pub image_width: Option<u32>,
+    pub image_height: Option<u32>,
+    pub allow_shop_source: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct BusinessCollectionsQuery {
+    pub jid: Option<String>,
+    pub collection_limit: Option<u32>,
+    pub item_limit: Option<u32>,
+    pub after: Option<String>,
+    pub image_width: Option<u32>,
+    pub image_height: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BusinessHoursConfigDto {
+    pub day_of_week: String,
+    pub mode: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_time: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub close_time: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BusinessHoursUpdateDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub config: Vec<BusinessHoursConfigDto>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct UpdateBusinessProfileRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latitude: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub longitude: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub websites: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub categories: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub business_hours: Option<BusinessHoursUpdateDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetBusinessCoverPhotoRequest {
+    pub id: String,
+    pub token: String,
+    pub timestamp: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetQuickReplyRequest {
+    pub id: String,
+    pub shortcut: String,
+    pub message: String,
+    #[serde(default)]
+    pub keywords: Vec<String>,
+    #[serde(default)]
+    pub count: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendProductMessageRequest {
+    pub to: String,
+    pub business_owner_jid: String,
+    pub product_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub currency_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price_amount_1000: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retailer_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub footer: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendCatalogMessageRequest {
+    pub to: String,
+    pub business_owner_jid: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+// ---- Community ----
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CreateCommunityRequest {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub closed: bool,
+    pub allow_non_admin_sub_group_creation: bool,
+    pub create_general_chat: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CommunityJidRequest {
+    pub community_jid: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CreateCommunitySubgroupRequest {
+    pub community_jid: String,
+    pub name: String,
+    #[serde(default)]
+    pub participants: Vec<String>,
+    #[serde(default)]
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LinkSubgroupItemDto {
+    pub jid: String,
+    #[serde(default)]
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LinkCommunitySubgroupsRequest {
+    pub community_jid: String,
+    pub subgroups: Vec<LinkSubgroupItemDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UnlinkCommunitySubgroupsRequest {
+    pub community_jid: String,
+    pub subgroup_jids: Vec<String>,
+    #[serde(default)]
+    pub remove_orphan_members: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct JoinCommunitySubgroupRequest {
+    pub community_jid: String,
+    pub subgroup_jid: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CommunityRemoveParticipantsRequest {
+    pub community_jid: String,
+    pub participants: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendCommunityCommentRequest {
+    pub chat: String,
+    pub parent_message_id: String,
+    pub parent_participant: String,
+    pub text: String,
+}
+
+// ---- Extended Channels ----
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateChannelRequest {
+    pub jid: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetChannelPictureRequest {
+    pub jid: String,
+    pub jpeg_base64: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelJidBodyRequest {
+    pub jid: String,
 }
