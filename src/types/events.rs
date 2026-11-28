@@ -58,6 +58,8 @@ impl IncomingMessage {
                 to: self.chat_jid.clone(),
                 text: text.into(),
                 reply_to_id: Some(self.id.clone()),
+                reply_to_participant: Some(self.sender_jid.clone()),
+                reply_to_text: self.text.clone(),
                 mentioned_jids: Vec::new(),
             })
             .await

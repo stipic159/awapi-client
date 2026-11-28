@@ -3,9 +3,9 @@ use serde::Serialize;
 
 use super::events::ChatPresenceKind;
 use super::media::MediaKind;
-use super::models::Scope;
+use super::models::{Scope, SessionSettings, SessionSettingsPatch};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct CreateSessionRequest {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -16,24 +16,10 @@ pub struct CreateSessionRequest {
     pub webhook_secret: Option<String>,
     #[serde(default)]
     pub webhook_events: Vec<String>,
-    pub emit_offline_history: bool,
-    pub ignore_from_me: bool,
-    pub auto_connect: bool,
-}
-
-impl Default for CreateSessionRequest {
-    fn default() -> Self {
-        Self {
-            name: String::new(),
-            proxy_url: None,
-            webhook_url: None,
-            webhook_secret: None,
-            webhook_events: Vec::new(),
-            emit_offline_history: false,
-            ignore_from_me: true,
-            auto_connect: true,
-        }
-    }
+    #[serde(default)]
+    pub settings: SessionSettings,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub initial_scopes: Option<Vec<Scope>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -49,11 +35,7 @@ pub struct UpdateSessionRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webhook_events: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub emit_offline_history: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ignore_from_me: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub auto_connect: Option<bool>,
+    pub settings: Option<SessionSettingsPatch>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -129,6 +111,10 @@ pub struct SendTextRequest {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_to_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to_participant: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to_text: Option<String>,
     #[serde(default)]
     pub mentioned_jids: Vec<String>,
 }
@@ -224,6 +210,10 @@ pub struct SendMediaMeta {
     pub is_voice_note: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_to_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to_participant: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to_text: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -292,4 +282,175 @@ pub struct RejectCallRequest {
     pub from_jid: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call_creator_jid: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetUserPrivacyRequest {
+    pub category: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UserPresenceSubscribeRequest {
+    pub jid: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BusinessProfileRequest {
+    pub jid: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MarkPlayedRequest {
+    pub to: String,
+    pub message_ids: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sender_jid: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PinMessageRequest {
+    pub to: String,
+    pub message_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_me: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub participant_jid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_seconds: Option<u32>,
+    pub pin: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PinChatRequest {
+    pub chat_jid: String,
+    pub pin: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StarMessageRequest {
+    pub to: String,
+    pub message_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_me: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub participant_jid: Option<String>,
+    pub star: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MuteChatRequest {
+    pub chat_jid: String,
+    pub mute: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_seconds: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UnreadChatRequest {
+    pub chat_jid: String,
+    pub unread: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendTemplateButtonDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub display_text: String,
+    pub button_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendTemplateRequest {
+    pub to: String,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub footer: Option<String>,
+    pub buttons: Vec<SendTemplateButtonDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CarouselCardDto {
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub footer: Option<String>,
+    pub buttons: Vec<SendTemplateButtonDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SendCarouselRequest {
+    pub to: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    pub cards: Vec<CarouselCardDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateGroupNameRequest {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetGroupPhotoRequest {
+    pub image_base64: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetGroupLockedRequest {
+    pub locked: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetGroupMemberAddModeRequest {
+    pub mode: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetGroupEphemeralRequest {
+    pub duration_seconds: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateMembershipRequestsRequest {
+    pub participants: Vec<String>,
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SetGroupJoinApprovalRequest {
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LabelEditRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label_id: Option<String>,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<i32>,
+    #[serde(default)]
+    pub deleted: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LabelChatRequest {
+    pub label_id: String,
+    pub chat_jid: String,
+    pub add: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LabelMessageRequest {
+    pub label_id: String,
+    pub chat_jid: String,
+    pub message_id: String,
+    pub add: bool,
 }

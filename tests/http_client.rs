@@ -166,9 +166,7 @@ async fn admin_v0_1_2_endpoints_work() {
                 "webhook_url":null,
                 "webhook_secret":null,
                 "webhook_events":[],
-                "emit_offline_history":false,
-                "ignore_from_me":true,
-                "auto_connect":true,
+                "settings":{"sync_history":false,"emit_offline_history":false,"ignore_from_me":true,"auto_connect":true},
                 "s3_config":{
                     "endpoint":"https://s3.example.com",
                     "bucket":"wa",
@@ -275,7 +273,7 @@ async fn session_media_user_and_call_v0_1_2_endpoints_work() {
             "200 OK",
             r#"[{"jid":"79991234567@s.whatsapp.net","pn_jid":"79991234567@s.whatsapp.net","lid":null,"status":"Available","picture_id":"pic1"}]"#,
         ),
-        ("GET", "/user/79991234567@s.whatsapp.net/avatar?preview=true") => MockResponse::json(
+        ("GET", "/user/avatar?jid=79991234567%40s.whatsapp.net&preview=true") => MockResponse::json(
             "200 OK",
             r#"{"jid":"79991234567@s.whatsapp.net","found":true,"id":"pic1","url":"https://pps.whatsapp.net/1","direct_path":"/v/1"}"#,
         ),

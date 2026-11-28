@@ -122,6 +122,17 @@ impl AwapiAdminClient {
             .await
     }
 
+    pub async fn release_session_proxy(
+        &self,
+        session_id: &str,
+    ) -> Result<SessionRecord, AwapiError> {
+        self.post_json(
+            &format!("/admin/sessions/{session_id}/proxy-pool/release"),
+            &serde_json::json!({}),
+        )
+        .await
+    }
+
     // ---- Internal HTTP helpers ----
 
     async fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T, AwapiError> {

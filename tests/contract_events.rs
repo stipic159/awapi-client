@@ -183,9 +183,12 @@ fn deserializes_v0_1_2_models_and_serializes_patch() {
         "webhook_url": null,
         "webhook_secret": null,
         "webhook_events": [],
-        "emit_offline_history": false,
-        "ignore_from_me": true,
-        "auto_connect": true,
+        "settings": {
+            "sync_history": false,
+            "emit_offline_history": false,
+            "ignore_from_me": true,
+            "auto_connect": true
+        },
         "s3_config": {
             "endpoint": "https://s3.example.com",
             "bucket": "wa-media",

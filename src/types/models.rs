@@ -29,6 +29,8 @@ pub enum Scope {
     ContactsManage,
     #[serde(rename = "calls:manage")]
     CallsManage,
+    #[serde(rename = "labels:manage")]
+    LabelsManage,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,6 +61,106 @@ pub enum SessionState {
     LoggedOut,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionSettings {
+    #[serde(default = "default_true")]
+    pub allow_send_messages: bool,
+    #[serde(default = "default_true")]
+    pub allow_groups_manage: bool,
+    #[serde(default = "default_true")]
+    pub allow_contacts_manage: bool,
+    #[serde(default = "default_true")]
+    pub process_incoming_messages: bool,
+    #[serde(default = "default_true")]
+    pub process_stories: bool,
+    #[serde(default = "default_true")]
+    pub process_receipts: bool,
+    #[serde(default = "default_true")]
+    pub process_presence: bool,
+    #[serde(default = "default_true")]
+    pub process_calls: bool,
+    #[serde(default)]
+    pub sync_history: bool,
+    #[serde(default)]
+    pub emit_offline_history: bool,
+    #[serde(default = "default_true")]
+    pub ignore_from_me: bool,
+    #[serde(default)]
+    pub ignore_groups: bool,
+    #[serde(default)]
+    pub ignore_broadcasts: bool,
+    #[serde(default = "default_true")]
+    pub auto_connect: bool,
+    #[serde(default = "default_true")]
+    pub always_online: bool,
+    #[serde(default)]
+    pub auto_reject_calls: bool,
+}
+
+impl Default for SessionSettings {
+    fn default() -> Self {
+        Self {
+            allow_send_messages: true,
+            allow_groups_manage: true,
+            allow_contacts_manage: true,
+            process_incoming_messages: true,
+            process_stories: true,
+            process_receipts: true,
+            process_presence: true,
+            process_calls: true,
+            sync_history: false,
+            emit_offline_history: false,
+            ignore_from_me: true,
+            ignore_groups: false,
+            ignore_broadcasts: false,
+            auto_connect: true,
+            always_online: true,
+            auto_reject_calls: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionSettingsPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allow_send_messages: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allow_groups_manage: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allow_contacts_manage: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub process_incoming_messages: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub process_stories: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub process_receipts: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub process_presence: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub process_calls: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync_history: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emit_offline_history: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ignore_from_me: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ignore_groups: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ignore_broadcasts: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_connect: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub always_online: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_reject_calls: Option<bool>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionRecord {
     pub id: String,
@@ -68,9 +170,8 @@ pub struct SessionRecord {
     pub webhook_url: Option<String>,
     pub webhook_secret: Option<String>,
     pub webhook_events: Vec<String>,
-    pub emit_offline_history: bool,
-    pub ignore_from_me: bool,
-    pub auto_connect: bool,
+    #[serde(default)]
+    pub settings: SessionSettings,
     #[serde(default)]
     pub s3_config: Option<S3Config>,
     pub created_at: DateTime<Utc>,
@@ -234,4 +335,53 @@ pub struct AvatarResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlocklistResponse {
     pub jids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserPrivacyItemDto {
+    pub category: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserPrivacyResponse {
+    pub settings: Vec<UserPrivacyItemDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BusinessProfileResponse {
+    pub jid: String,
+    pub found: bool,
+    pub description: Option<String>,
+    pub email: Option<String>,
+    pub websites: Vec<String>,
+    pub categories: Vec<String>,
+    pub address: Option<String>,
+    pub timezone: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContactItemDto {
+    pub jid: String,
+    pub phone: Option<String>,
+    pub lid: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MembershipRequestItem {
+    pub jid: String,
+    pub requested_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabelItemResponse {
+    pub label_id: String,
+    pub name: String,
+    pub color: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct S3TestResponse {
+    pub success: bool,
+    pub message: String,
 }

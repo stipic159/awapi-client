@@ -8,15 +8,23 @@ use crate::config::ClientConfig;
 use crate::error::AwapiError;
 use crate::types::requests::SendMediaJsonRequest;
 use crate::types::{
-    AvatarResponse, BlockUserRequest, BlocklistResponse, CheckUserResult, CheckUsersRequest,
+    AvatarResponse, BlockUserRequest, BlocklistResponse, BusinessProfileRequest,
+    BusinessProfileResponse, CheckUserResult, CheckUsersRequest, ContactItemDto,
     CreateGroupRequest, DeleteMessageRequest, DownloadedMedia, EditMessageRequest,
     GroupInfoResponse, GroupInviteLinkResponse, GroupOverviewDto, GroupParticipantsRequest,
-    GroupSettingsRequest, HealthResponse, MarkReadRequest, MediaUpload, MessageSentResponse,
-    OkResponse, PairCodeRequest, PairCodeResponse, PollVoteRequest, PresenceRequest, QrResponse,
-    RejectCallRequest, S3ConfigResponse, SendContactRequest, SendLocationRequest, SendMediaMeta,
-    SendPollRequest, SendReactionRequest, SendTextRequest, SessionRuntimeStatus,
-    SessionTokenRecord, UpdateProxyRequest, UpdateS3ConfigRequest, UpdateWebhookRequest,
-    UserInfoItem, UserInfoRequest, WebhookConfigResponse,
+    GroupSettingsRequest, HealthResponse, LabelChatRequest, LabelEditRequest, LabelItemResponse,
+    LabelMessageRequest, MarkPlayedRequest, MarkReadRequest, MediaUpload, MembershipRequestItem,
+    MessageSentResponse, MuteChatRequest, OkResponse, PairCodeRequest, PairCodeResponse,
+    PinChatRequest, PinMessageRequest, PollVoteRequest, PresenceRequest, QrResponse,
+    RejectCallRequest, S3ConfigResponse, S3TestResponse, SendCarouselRequest, SendContactRequest,
+    SendLocationRequest, SendMediaMeta, SendPollRequest, SendReactionRequest, SendTemplateRequest,
+    SendTextRequest, SessionRuntimeStatus, SessionSettings, SessionSettingsPatch,
+    SessionTokenRecord, SetGroupEphemeralRequest, SetGroupJoinApprovalRequest,
+    SetGroupLockedRequest, SetGroupMemberAddModeRequest, SetGroupPhotoRequest,
+    SetUserPrivacyRequest, StarMessageRequest, UnreadChatRequest, UpdateGroupNameRequest,
+    UpdateMembershipRequestsRequest, UpdateProxyRequest, UpdateS3ConfigRequest,
+    UpdateWebhookRequest, UserInfoItem, UserInfoRequest, UserPresenceSubscribeRequest,
+    UserPrivacyResponse, WebhookConfigResponse,
 };
 use crate::ws::EventStream;
 
@@ -144,6 +152,25 @@ impl AwapiClient {
         self.put_json("/session/s3/config", &req).await
     }
 
+    pub async fn delete_s3_config(&self) -> Result<OkResponse, AwapiError> {
+        self.delete_json("/session/s3/config").await
+    }
+
+    pub async fn test_s3_config(&self) -> Result<S3TestResponse, AwapiError> {
+        self.post_empty("/session/s3/test").await
+    }
+
+    pub async fn get_settings(&self) -> Result<SessionSettings, AwapiError> {
+        self.get_json("/session/settings").await
+    }
+
+    pub async fn update_settings(
+        &self,
+        patch: SessionSettingsPatch,
+    ) -> Result<SessionSettings, AwapiError> {
+        self.patch_json("/session/settings", &patch).await
+    }
+
     // ---- Chat ----
 
     pub async fn send_text(
@@ -208,6 +235,47 @@ impl AwapiClient {
         req: SendContactRequest,
     ) -> Result<MessageSentResponse, AwapiError> {
         self.post_json("/chat/send/contact", &req).await
+    }
+
+    pub async fn mark_played(&self, req: MarkPlayedRequest) -> Result<OkResponse, AwapiError> {
+        self.post_json("/chat/markplayed", &req).await
+    }
+
+    pub async fn pin_message(
+        &self,
+        req: PinMessageRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json("/chat/pin", &req).await
+    }
+
+    pub async fn pin_chat(&self, req: PinChatRequest) -> Result<OkResponse, AwapiError> {
+        self.post_json("/chat/pinchat", &req).await
+    }
+
+    pub async fn star_message(&self, req: StarMessageRequest) -> Result<OkResponse, AwapiError> {
+        self.post_json("/chat/star", &req).await
+    }
+
+    pub async fn mute_chat(&self, req: MuteChatRequest) -> Result<OkResponse, AwapiError> {
+        self.post_json("/chat/mute", &req).await
+    }
+
+    pub async fn unread_chat(&self, req: UnreadChatRequest) -> Result<OkResponse, AwapiError> {
+        self.post_json("/chat/unread", &req).await
+    }
+
+    pub async fn send_template(
+        &self,
+        req: SendTemplateRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json("/chat/send/template", &req).await
+    }
+
+    pub async fn send_carousel(
+        &self,
+        req: SendCarouselRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        self.post_json("/chat/send/carousel", &req).await
     }
 
     // ---- Media ----
@@ -385,7 +453,80 @@ impl AwapiClient {
         parse_response(resp).await
     }
 
-    // ---- Users & Calls ----
+    pub async fn set_group_name(
+        &self,
+        jid: &str,
+        req: UpdateGroupNameRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/group/{jid}/name"), &req).await
+    }
+
+    pub async fn set_group_photo(
+        &self,
+        jid: &str,
+        req: SetGroupPhotoRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/group/{jid}/photo"), &req).await
+    }
+
+    pub async fn remove_group_photo(&self, jid: &str) -> Result<OkResponse, AwapiError> {
+        self.post_empty(&format!("/group/{jid}/photo/remove"))
+            .await
+    }
+
+    pub async fn set_group_locked(
+        &self,
+        jid: &str,
+        req: SetGroupLockedRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/group/{jid}/locked"), &req).await
+    }
+
+    pub async fn set_group_member_add_mode(
+        &self,
+        jid: &str,
+        req: SetGroupMemberAddModeRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/group/{jid}/memberaddmode"), &req)
+            .await
+    }
+
+    pub async fn set_group_ephemeral(
+        &self,
+        jid: &str,
+        req: SetGroupEphemeralRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/group/{jid}/ephemeral"), &req)
+            .await
+    }
+
+    pub async fn get_request_participants(
+        &self,
+        jid: &str,
+    ) -> Result<Vec<MembershipRequestItem>, AwapiError> {
+        self.get_json(&format!("/group/{jid}/requestparticipants"))
+            .await
+    }
+
+    pub async fn update_request_participants(
+        &self,
+        jid: &str,
+        req: UpdateMembershipRequestsRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/group/{jid}/updaterequestparticipants"), &req)
+            .await
+    }
+
+    pub async fn set_group_join_approval_mode(
+        &self,
+        jid: &str,
+        req: SetGroupJoinApprovalRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json(&format!("/group/{jid}/joinapprovalmode"), &req)
+            .await
+    }
+
+    // ---- Users, Labels & Calls ----
 
     pub async fn check_users(
         &self,
@@ -403,8 +544,47 @@ impl AwapiClient {
         jid: &str,
         preview: bool,
     ) -> Result<AvatarResponse, AwapiError> {
-        self.get_json(&format!("/user/{jid}/avatar?preview={preview}"))
-            .await
+        let mut url = reqwest::Url::parse(&format!("{}/user/avatar", self.base_url))
+            .map_err(|e| AwapiError::InvalidConfig(e.to_string()))?;
+        url.query_pairs_mut()
+            .append_pair("jid", jid)
+            .append_pair("preview", if preview { "true" } else { "false" });
+        let resp = self
+            .http
+            .get(url)
+            .bearer_auth(&self.token)
+            .send()
+            .await?;
+        parse_response(resp).await
+    }
+
+    pub async fn get_privacy(&self) -> Result<UserPrivacyResponse, AwapiError> {
+        self.get_json("/user/privacy").await
+    }
+
+    pub async fn set_privacy(
+        &self,
+        req: SetUserPrivacyRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json("/user/privacy", &req).await
+    }
+
+    pub async fn presence_subscribe(
+        &self,
+        req: UserPresenceSubscribeRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        self.post_json("/user/presence/subscribe", &req).await
+    }
+
+    pub async fn business_profile(
+        &self,
+        req: BusinessProfileRequest,
+    ) -> Result<BusinessProfileResponse, AwapiError> {
+        self.post_json("/user/business-profile", &req).await
+    }
+
+    pub async fn list_contacts(&self) -> Result<Vec<ContactItemDto>, AwapiError> {
+        self.get_json("/user/contacts").await
     }
 
     pub async fn block_user(&self, req: BlockUserRequest) -> Result<OkResponse, AwapiError> {
@@ -419,6 +599,21 @@ impl AwapiClient {
         self.get_json("/user/blocklist").await
     }
 
+    pub async fn edit_label(
+        &self,
+        req: LabelEditRequest,
+    ) -> Result<LabelItemResponse, AwapiError> {
+        self.post_json("/labels/edit", &req).await
+    }
+
+    pub async fn label_chat(&self, req: LabelChatRequest) -> Result<OkResponse, AwapiError> {
+        self.post_json("/labels/chat", &req).await
+    }
+
+    pub async fn label_message(&self, req: LabelMessageRequest) -> Result<OkResponse, AwapiError> {
+        self.post_json("/labels/message", &req).await
+    }
+
     pub async fn reject_call(&self, req: RejectCallRequest) -> Result<OkResponse, AwapiError> {
         self.post_json("/call/reject", &req).await
     }
@@ -428,6 +623,17 @@ impl AwapiClient {
     async fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T, AwapiError> {
         let url = format!("{}{}", self.base_url, path);
         let resp = self.http.get(&url).bearer_auth(&self.token).send().await?;
+        parse_response(resp).await
+    }
+
+    async fn delete_json<T: DeserializeOwned>(&self, path: &str) -> Result<T, AwapiError> {
+        let url = format!("{}{}", self.base_url, path);
+        let resp = self
+            .http
+            .delete(&url)
+            .bearer_auth(&self.token)
+            .send()
+            .await?;
         parse_response(resp).await
     }
 
@@ -462,6 +668,22 @@ impl AwapiClient {
         let resp = self
             .http
             .put(&url)
+            .bearer_auth(&self.token)
+            .json(body)
+            .send()
+            .await?;
+        parse_response(resp).await
+    }
+
+    async fn patch_json<B: serde::Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<T, AwapiError> {
+        let url = format!("{}{}", self.base_url, path);
+        let resp = self
+            .http
+            .patch(&url)
             .bearer_auth(&self.token)
             .json(body)
             .send()
