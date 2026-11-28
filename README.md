@@ -6,7 +6,7 @@ Async Rust SDK for [`awapi-server`](../awapi-server) (**v0.2.1**), a multi-sessi
 
 ## Features
 
-- **Full `awapi-server` v0.2.1 API coverage:**
+- **Full `awapi-server` v0.4.0 API coverage:**
   - **Admin (`AwapiAdminClient`):** health check, session CRUD + `PATCH`, scoped token issuance/listing/revocation, and admin proxy pool management (`/admin/proxy-pool`).
   - **Session (`AwapiClient`):** status, connect, disconnect (`204 No Content`), logout, QR & phone pairing codes (`/session/pair`), token introspection (`/session/tokens/me`), webhook config, per-session proxy, and S3 media export config.
   - **Chat:** text (with replies & mentions), reactions, edit, revoke/delete, mark read, chat presence, polls & votes, locations, and contacts.
