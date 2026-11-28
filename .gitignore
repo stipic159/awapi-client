@@ -1,15 +1,29 @@
 # Rust build artifacts
 **/target/
+**/*.rs.bk
 
-# Local environment & runtime data
+# Library crate: ignore Cargo.lock so downstream dependents resolve versions
+Cargo.lock
+
+# Local environment, logs & runtime data
 **/.env
+**/.env.*
+!**/.env.example
 **/data/
 **/*.db
 **/*.db-shm
 **/*.db-wal
+**/*.log
+**/*.profraw
+coverage/
 
 # OS / Editor
 .DS_Store
 Thumbs.db
+Desktop.ini
 .idea/
 .vscode/
+*.iml
+*.swp
+*.swo
+*~

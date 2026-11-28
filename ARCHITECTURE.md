@@ -26,15 +26,15 @@ awapi-client/
     ├── lib.rs                  # Реэкспорт публичного API
     ├── error.rs                # Детализированный AwapiError
     ├── config.rs               # ClientConfig (таймауты, параметры реконнекта WS)
-    ├── admin.rs                # AwapiAdminClient (/admin/sessions/*)
-    ├── client.rs               # AwapiClient (/session/*, /chat/*, /media/*, /group/*, /user/*)
+    ├── admin.rs                # AwapiAdminClient (/health, /admin/sessions/*, /admin/proxy-pool*)
+    ├── client.rs               # AwapiClient (/health, /session/*, /chat/*, /media/*, /group/*, /user/*, /call/*)
     ├── ws.rs                   # EventStream: state-machine автореконнекта + Ping/Pong watchdog
     └── types/
         ├── mod.rs
-        ├── events.rs           # AwapiEvent (с #[serde(other)] Unknown), IncomingMessage + хелперы
-        ├── media.rs            # MediaMeta, MediaHandle, MediaUpload (Bytes / Base64 / Url)
-        ├── requests.rs         # Типизированные запросы (SendTextRequest, ReactRequest, ...)
-        └── models.rs           # SessionInfo, SessionStatus, QrCode, GroupInfo, UserCheckResult
+        ├── events.rs           # AwapiEvent (с Call и #[serde(other)] Unknown), IncomingMessage + хелперы
+        ├── media.rs            # MediaMeta, DownloadedMedia, MediaUpload (Bytes / Base64 / Url)
+        ├── requests.rs         # Типизированные запросы (SendTextRequest, UpdateSessionRequest, ...)
+        └── models.rs           # SessionRecord (с S3Config), ProxyRecord, Scope, QrResponse, User/Group DTO
 ```
 
 ---

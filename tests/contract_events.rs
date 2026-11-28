@@ -1,0 +1,212 @@
+use awapi_client::{
+    AwapiEvent, ChatPresenceKind, MediaKind, ReceiptKind, Scope, SessionRecord, SessionState,
+    UpdateSessionRequest,
+};
+
+#[test]
+fn deserializes_all_awapi_event_variants() {
+    let samples = [
+        r#"{
+            "type": "session_status",
+            "session_id": "sess-1",
+            "state": "connected",
+            "qr_code": null,
+            "pair_code": null,
+            "reason": null,
+            "timestamp": "2026-11-28T10:00:00Z"
+        }"#,
+        r#"{
+            "type": "message",
+            "id": "MSG123",
+            "session_id": "sess-1",
+            "chat_jid": "123456789@lid",
+            "sender_jid": "123456789@lid",
+            "sender_pn": "79991234567",
+            "push_name": "Alice",
+            "from_me": false,
+            "is_group": false,
+            "timestamp": "2026-11-28T10:01:00Z",
+            "reply_to_id": null,
+            "mentioned_jids": [],
+            "text": "!ping",
+            "media": null,
+            "location": null,
+            "poll": null
+        }"#,
+        r#"{
+            "type": "message",
+            "id": "MSG124",
+            "session_id": "sess-1",
+            "chat_jid": "120363000000000000@g.us",
+            "sender_jid": "79991234567@s.whatsapp.net",
+            "sender_pn": "79991234567",
+            "push_name": "Bob",
+            "from_me": false,
+            "is_group": true,
+            "timestamp": "2026-11-28T10:02:00Z",
+            "reply_to_id": "MSG123",
+            "mentioned_jids": ["79990000000@s.whatsapp.net"],
+            "text": null,
+            "media": {
+                "kind": "audio",
+                "mimetype": "audio/ogg; codecs=opus",
+                "filename": null,
+                "size": 12345,
+                "caption": null,
+                "is_voice_note": true,
+                "media_handle": "abc.def"
+            },
+            "location": null,
+            "poll": null
+        }"#,
+        r#"{
+            "type": "reaction",
+            "session_id": "sess-1",
+            "chat_jid": "123456789@lid",
+            "sender_jid": "123456789@lid",
+            "sender_pn": null,
+            "target_message_id": "MSG123",
+            "emoji": "👍",
+            "from_me": false,
+            "timestamp": "2026-11-28T10:03:00Z"
+        }"#,
+        r#"{
+            "type": "reaction",
+            "session_id": "sess-1",
+            "chat_jid": "123456789@lid",
+            "sender_jid": "123456789@lid",
+            "sender_pn": null,
+            "target_message_id": "MSG123",
+            "emoji": "",
+            "from_me": false,
+            "timestamp": "2026-11-28T10:03:05Z"
+        }"#,
+        r#"{
+            "type": "message_edited",
+            "session_id": "sess-1",
+            "chat_jid": "79991234567@s.whatsapp.net",
+            "sender_jid": "79991234567@s.whatsapp.net",
+            "message_id": "MSG123",
+            "new_text": "edited text",
+            "timestamp": "2026-11-28T10:04:00Z"
+        }"#,
+        r#"{
+            "type": "message_deleted",
+            "session_id": "sess-1",
+            "chat_jid": "79991234567@s.whatsapp.net",
+            "sender_jid": "79991234567@s.whatsapp.net",
+            "message_id": "MSG123",
+            "timestamp": "2026-11-28T10:05:00Z"
+        }"#,
+        r#"{
+            "type": "receipt",
+            "session_id": "sess-1",
+            "chat_jid": "79991234567@s.whatsapp.net",
+            "sender_jid": "79991234567@s.whatsapp.net",
+            "kind": "read",
+            "message_ids": ["MSG123", "MSG124"],
+            "timestamp": "2026-11-28T10:06:00Z"
+        }"#,
+        r#"{
+            "type": "chat_presence",
+            "session_id": "sess-1",
+            "chat_jid": "79991234567@s.whatsapp.net",
+            "sender_jid": "79991234567@s.whatsapp.net",
+            "state": "composing",
+            "timestamp": "2026-11-28T10:07:00Z"
+        }"#,
+        r#"{
+            "type": "call",
+            "session_id": "sess-1",
+            "call_id": "CALL123",
+            "from_jid": "79991234567@s.whatsapp.net",
+            "call_creator_jid": "79991234567@s.whatsapp.net",
+            "action": "offer",
+            "is_video": true,
+            "timestamp": "2026-11-28T10:08:00Z"
+        }"#,
+        r#"{
+            "type": "lagged",
+            "skipped": 42
+        }"#,
+        r#"{
+            "type": "future_server_event",
+            "foo": "bar"
+        }"#,
+    ];
+
+    let parsed: Vec<AwapiEvent> = samples
+        .iter()
+        .map(|s| serde_json::from_str(s).expect("valid AwapiEvent json"))
+        .collect();
+
+    assert!(matches!(
+        parsed[0],
+        AwapiEvent::SessionStatus {
+            state: SessionState::Connected,
+            ..
+        }
+    ));
+    match &parsed[1] {
+        AwapiEvent::Message(m) => {
+            assert_eq!(m.text(), Some("!ping"));
+            assert_eq!(m.sender_pn.as_deref(), Some("79991234567"));
+        }
+        other => panic!("unexpected: {other:?}"),
+    }
+    match &parsed[2] {
+        AwapiEvent::Message(m) => {
+            let media = m.media.as_ref().unwrap();
+            assert_eq!(media.kind, MediaKind::Audio);
+            assert!(media.is_voice_note);
+        }
+        other => panic!("unexpected: {other:?}"),
+    }
+    assert!(matches!(&parsed[3], AwapiEvent::Reaction(r) if r.emoji == "👍"));
+    assert!(matches!(&parsed[4], AwapiEvent::Reaction(r) if r.emoji.is_empty()));
+    assert!(matches!(&parsed[5], AwapiEvent::MessageEdited(e) if e.new_text.as_deref() == Some("edited text")));
+    assert!(matches!(&parsed[6], AwapiEvent::MessageDeleted(_)));
+    assert!(matches!(&parsed[7], AwapiEvent::Receipt(r) if r.kind == ReceiptKind::Read));
+    assert!(matches!(&parsed[8], AwapiEvent::ChatPresence(p) if p.state == ChatPresenceKind::Composing));
+    assert!(matches!(&parsed[9], AwapiEvent::Call(c) if c.call_id == "CALL123" && c.is_video && c.action == "offer"));
+    assert!(matches!(&parsed[10], AwapiEvent::Lagged { skipped: 42 }));
+    assert!(matches!(&parsed[11], AwapiEvent::Unknown));
+}
+
+#[test]
+fn deserializes_v0_1_2_models_and_serializes_patch() {
+    let session_json = r#"{
+        "id": "sess_1",
+        "name": "Bot",
+        "phone_jid": null,
+        "proxy_url": null,
+        "webhook_url": null,
+        "webhook_secret": null,
+        "webhook_events": [],
+        "emit_offline_history": false,
+        "ignore_from_me": true,
+        "auto_connect": true,
+        "s3_config": {
+            "endpoint": "https://s3.example.com",
+            "bucket": "wa-media",
+            "region": "us-east-1",
+            "access_key": "AKIA",
+            "public_url_prefix": null,
+            "enabled": true
+        },
+        "created_at": "2026-11-28T10:00:00Z",
+        "updated_at": "2026-11-28T10:00:00Z"
+    }"#;
+    let session: SessionRecord = serde_json::from_str(session_json).unwrap();
+    assert_eq!(session.s3_config.as_ref().unwrap().bucket, "wa-media");
+
+    let scope: Scope = serde_json::from_str(r#""contacts:manage""#).unwrap();
+    assert_eq!(scope, Scope::ContactsManage);
+
+    let patch = UpdateSessionRequest {
+        name: Some("Renamed".into()),
+        ..Default::default()
+    };
+    let patch_json = serde_json::to_value(&patch).unwrap();
+    assert_eq!(patch_json, serde_json::json!({"name": "Renamed"}));
+}
