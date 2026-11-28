@@ -4,8 +4,6 @@ Async Rust SDK for [`awapi-server`](../awapi-server) (**v0.1.2**), a multi-sessi
 
 `awapi-client` is lightweight and self-contained (built on `tokio`, `reqwest`, `tokio-tungstenite`, and `serde`) with no dependency on `whatsapp-rust`, `axum`, or SQLite.
 
-> Architecture details: see [ARCHITECTURE.md](./ARCHITECTURE.md).
-
 ## Features
 
 - **Full `awapi-server` v0.1.2 API coverage:**
