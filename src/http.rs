@@ -118,6 +118,10 @@ impl HttpTransport {
         self.send_empty::<()>(Method::POST, url, None, true).await
     }
 
+    pub(crate) async fn post_empty_no_body_url(&self, url: Url) -> Result<(), AwapiError> {
+        self.send_empty::<()>(Method::POST, url, None, true).await
+    }
+
     pub(crate) async fn post_json<B: Serialize, T: DeserializeOwned>(
         &self,
         path: &str,

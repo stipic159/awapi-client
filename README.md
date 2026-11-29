@@ -1,13 +1,13 @@
 # awapi-client
 
-Async Rust SDK for [`awapi-server`](../awapi-server) (**v0.2.1**), a multi-session WhatsApp API gateway.
+Async Rust SDK for [`awapi-server`](../awapi-server) (**v0.4.1**), a multi-session WhatsApp API gateway.
 
 `awapi-client` is lightweight and self-contained (built on `tokio`, `reqwest`, `tokio-tungstenite`, and `serde`) with no dependency on `whatsapp-rust`, `axum`, or SQLite.
 
 ## Features
 
-- **Full `awapi-server` v0.4.0 API coverage:**
-  - **Admin (`AwapiAdminClient`):** health check, session CRUD + `PATCH`, scoped token issuance/listing/revocation, and admin proxy pool management (`/admin/proxy-pool`).
+- **Full `awapi-server` v0.4.1 API coverage:**
+  - **Admin (`AwapiAdminClient`):** health check, server/session overview (`/admin/overview`), session CRUD + `PATCH`, session lifecycle (`connect`, `disconnect`, `logout`, `qr`, `pair`), scoped token issuance/listing/revocation, and admin proxy pool management (`/admin/proxy-pool`).
   - **Session (`AwapiClient`):** status, connect, disconnect (`204 No Content`), logout, QR & phone pairing codes (`/session/pair`), token introspection (`/session/tokens/me`), webhook config, per-session proxy, and S3 media export config.
   - **Chat:** text (with replies & mentions), reactions, edit, revoke/delete, mark read, chat presence, polls & votes, locations, and contacts.
   - **Media:** upload via `Bytes` (`multipart/form-data`), `Base64`, or `Url`; download decrypted bytes (`download_media`) or bytes + `Content-Type` + `X-Awapi-S3-Url` metadata (`download_media_with_meta`).

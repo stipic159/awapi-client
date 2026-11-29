@@ -689,7 +689,15 @@ pub struct SendEventRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub location_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub location_latitude: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location_longitude: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location_address: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub join_link: Option<String>,
+    #[serde(default)]
+    pub is_scheduled_call: bool,
     #[serde(default)]
     pub extra_guests_allowed: bool,
 }
@@ -959,4 +967,84 @@ pub struct SetChannelPictureRequest {
 #[derive(Debug, Clone, Serialize)]
 pub struct ChannelJidBodyRequest {
     pub jid: String,
+}
+
+
+// ---- v0.4.1 Requests ----
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RespondEventRequest {
+    pub to: String,
+    pub event_message_id: String,
+    pub event_creator_jid: String,
+    pub message_secret: String,
+    pub response: super::models::EventResponseKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra_guest_count: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DecryptEventResponseRequest {
+    pub event_message_id: String,
+    pub event_creator_jid: String,
+    pub responder_jid: String,
+    pub message_secret: String,
+    pub enc_payload_b64: String,
+    pub enc_iv_b64: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DecryptPollVoteRequest {
+    pub poll_message_id: String,
+    pub poll_creator_jid: String,
+    pub voter_jid: String,
+    pub message_secret: String,
+    pub enc_payload_b64: String,
+    pub enc_iv_b64: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LockChatRequest {
+    pub chat_jid: String,
+    pub locked: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeleteMessageForMeRequest {
+    pub chat_jid: String,
+    pub message_id: String,
+    #[serde(default)]
+    pub from_me: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub participant_jid: Option<String>,
+    #[serde(default)]
+    pub delete_media: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_timestamp: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LinkPreviewsSettingRequest {
+    pub disabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SaveContactRequest {
+    pub jid: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_name: Option<String>,
+    pub save_on_primary_addressbook: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UserStatusMuteRequest {
+    pub jid: String,
+    pub muted: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CreateCallLinkRequest {
+    pub media: super::models::CallLinkMediaKind,
 }

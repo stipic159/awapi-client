@@ -4,8 +4,9 @@ use crate::config::ClientConfig;
 use crate::error::AwapiError;
 use crate::http::{HttpTransport, require_non_empty};
 use crate::types::{
-    AddProxyRequest, CreateSessionRequest, CreateSessionResponse, CreateTokenRequest,
-    CreateTokenResponse, HealthResponse, ProxyRecord, SessionRecord, SessionTokenRecord,
+    AddProxyRequest, AdminOverviewResponse, CreateSessionRequest, CreateSessionResponse,
+    CreateTokenRequest, CreateTokenResponse, HealthResponse, PairCodeRequest, PairCodeResponse,
+    ProxyRecord, QrResponse, SessionRecord, SessionRuntimeStatus, SessionTokenRecord,
     UpdateSessionRequest,
 };
 
@@ -155,6 +156,62 @@ impl AwapiAdminClient {
         )?;
         self.transport
             .post_json_url(url, &serde_json::json!({}))
+            .await
+    }
+
+    pub async fn overview(&self) -> Result<AdminOverviewResponse, AwapiError> {
+        self.transport.get_json("/admin/overview").await
+    }
+
+    pub async fn connect_session(
+        &self,
+        session_id: &str,
+    ) -> Result<SessionRuntimeStatus, AwapiError> {
+        require_non_empty("session_id", session_id)?;
+        let url = self
+            .transport
+            .build_url_segments(&["admin", "sessions", session_id, "connect"], &[])?;
+        self.transport.post_empty_url(url).await
+    }
+
+    pub async fn disconnect_session(&self, session_id: &str) -> Result<(), AwapiError> {
+        require_non_empty("session_id", session_id)?;
+        let url = self.transport.build_url_segments(
+            &["admin", "sessions", session_id, "disconnect"],
+            &[],
+        )?;
+        self.transport.post_empty_no_body_url(url).await
+    }
+
+    pub async fn logout_session(&self, session_id: &str) -> Result<(), AwapiError> {
+        require_non_empty("session_id", session_id)?;
+        let url = self
+            .transport
+            .build_url_segments(&["admin", "sessions", session_id, "logout"], &[])?;
+        self.transport.post_empty_no_body_url(url).await
+    }
+
+    pub async fn session_qr(&self, session_id: &str) -> Result<QrResponse, AwapiError> {
+        require_non_empty("session_id", session_id)?;
+        let url = self
+            .transport
+            .build_url_segments(&["admin", "sessions", session_id, "qr"], &[])?;
+        self.transport.get_json_url(url).await
+    }
+
+    pub async fn pair_session(
+        &self,
+        session_id: &str,
+        phone_number: impl Into<String>,
+    ) -> Result<PairCodeResponse, AwapiError> {
+        require_non_empty("session_id", session_id)?;
+        let phone_number = phone_number.into();
+        require_non_empty("phone_number", &phone_number)?;
+        let url = self
+            .transport
+            .build_url_segments(&["admin", "sessions", session_id, "pair"], &[])?;
+        self.transport
+            .post_json_url(url, &PairCodeRequest { phone_number })
             .await
     }
 }

@@ -1814,4 +1814,163 @@ impl AwapiClient {
             .build_url_segments(&["channel", "followers"], &[("jid", jid), ("count", &cnt)])?;
         self.transport.get_json_url(url).await
     }
+
+    // ---- v0.4.1: Events, Polls, Chat Actions, Contacts, Bots, Call Links ----
+
+    pub async fn respond_event(
+        &self,
+        req: crate::types::RespondEventRequest,
+    ) -> Result<MessageSentResponse, AwapiError> {
+        require_non_empty("to", &req.to)?;
+        require_non_empty("event_message_id", &req.event_message_id)?;
+        require_non_empty("event_creator_jid", &req.event_creator_jid)?;
+        require_non_empty("message_secret", &req.message_secret)?;
+        self.transport.post_json("/chat/event/respond", &req).await
+    }
+
+    pub async fn decrypt_event_response(
+        &self,
+        req: crate::types::DecryptEventResponseRequest,
+    ) -> Result<crate::types::DecryptedEventResponse, AwapiError> {
+        require_non_empty("event_message_id", &req.event_message_id)?;
+        require_non_empty("message_secret", &req.message_secret)?;
+        self.transport
+            .post_json("/chat/event/decrypt-response", &req)
+            .await
+    }
+
+    pub async fn decrypt_poll_vote(
+        &self,
+        req: crate::types::DecryptPollVoteRequest,
+    ) -> Result<crate::types::DecryptedPollVoteResponse, AwapiError> {
+        require_non_empty("poll_message_id", &req.poll_message_id)?;
+        require_non_empty("message_secret", &req.message_secret)?;
+        self.transport
+            .post_json("/chat/poll/decrypt-vote", &req)
+            .await
+    }
+
+    pub async fn lock_chat(&self, chat_jid: impl Into<String>, locked: bool) -> Result<OkResponse, AwapiError> {
+        let chat_jid = chat_jid.into();
+        require_non_empty("chat_jid", &chat_jid)?;
+        self.transport
+            .post_json("/chat/lock", &crate::types::LockChatRequest { chat_jid, locked })
+            .await
+    }
+
+    pub async fn delete_message_for_me(
+        &self,
+        req: crate::types::DeleteMessageForMeRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        require_non_empty("chat_jid", &req.chat_jid)?;
+        require_non_empty("message_id", &req.message_id)?;
+        self.transport.post_json("/chat/delete-for-me", &req).await
+    }
+
+    pub async fn set_link_previews_disabled(&self, disabled: bool) -> Result<OkResponse, AwapiError> {
+        self.transport
+            .put_json(
+                "/session/settings/link-previews",
+                &crate::types::LinkPreviewsSettingRequest { disabled },
+            )
+            .await
+    }
+
+    pub async fn resync_app_state(&self) -> Result<OkResponse, AwapiError> {
+        self.transport
+            .post_empty("/session/app-state/resync")
+            .await
+    }
+
+    pub async fn save_contact(
+        &self,
+        req: crate::types::SaveContactRequest,
+    ) -> Result<OkResponse, AwapiError> {
+        require_non_empty("jid", &req.jid)?;
+        self.transport.post_json("/user/contact", &req).await
+    }
+
+    pub async fn remove_contact(&self, jid: &str) -> Result<OkResponse, AwapiError> {
+        require_non_empty("jid", jid)?;
+        let url = self
+            .transport
+            .build_url_segments(&["user", "contact", jid], &[])?;
+        self.transport.delete_json_url(url).await
+    }
+
+    pub async fn set_user_status_mute(
+        &self,
+        jid: impl Into<String>,
+        muted: bool,
+    ) -> Result<OkResponse, AwapiError> {
+        let jid = jid.into();
+        require_non_empty("jid", &jid)?;
+        self.transport
+            .post_json(
+                "/user/status-mute",
+                &crate::types::UserStatusMuteRequest { jid, muted },
+            )
+            .await
+    }
+
+    pub async fn find_by_username(
+        &self,
+        username: &str,
+        username_key: Option<&str>,
+    ) -> Result<crate::types::UsernameLookupResponse, AwapiError> {
+        require_non_empty("username", username)?;
+        let mut query = Vec::new();
+        if let Some(key) = username_key {
+            query.push(("username_key", key));
+        }
+        let url = self
+            .transport
+            .build_url_segments(&["user", "by-username", username], &query)?;
+        self.transport.get_json_url(url).await
+    }
+
+    pub async fn list_bots(&self) -> Result<crate::types::BotDirectoryResponse, AwapiError> {
+        self.transport.get_json("/user/bots").await
+    }
+
+    pub async fn get_own_username(&self) -> Result<crate::types::OwnUsernameResponse, AwapiError> {
+        self.transport.get_json("/user/profile/username").await
+    }
+
+    pub async fn create_call_link(
+        &self,
+        media: crate::types::CallLinkMediaKind,
+    ) -> Result<crate::types::CallLinkResponse, AwapiError> {
+        self.transport
+            .post_json("/call/link", &crate::types::CreateCallLinkRequest { media })
+            .await
+    }
+
+    pub async fn preview_call_link(
+        &self,
+        token_or_url: &str,
+        media: crate::types::CallLinkMediaKind,
+    ) -> Result<crate::types::CallLinkPreviewResponse, AwapiError> {
+        require_non_empty("token_or_url", token_or_url)?;
+        let media_str = match media {
+            crate::types::CallLinkMediaKind::Audio => "audio",
+            crate::types::CallLinkMediaKind::Video => "video",
+        };
+        let url = self.transport.build_url_segments(
+            &["call", "link", "preview"],
+            &[("token_or_url", token_or_url), ("media", media_str)],
+        )?;
+        self.transport.get_json_url(url).await
+    }
+
+    pub async fn subscribe_channel_live_updates(
+        &self,
+        jid: impl Into<String>,
+    ) -> Result<crate::types::ChannelLiveUpdatesResponse, AwapiError> {
+        let jid = jid.into();
+        require_non_empty("jid", &jid)?;
+        self.transport
+            .post_json("/channel/live-updates", &ChannelJidBodyRequest { jid })
+            .await
+    }
 }

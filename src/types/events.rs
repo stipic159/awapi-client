@@ -28,6 +28,27 @@ pub struct PollData {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EventData {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_time: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_time: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join_link: Option<String>,
+    #[serde(default)]
+    pub is_scheduled_call: bool,
+    #[serde(default)]
+    pub is_canceled: bool,
+    #[serde(default)]
+    pub extra_guests_allowed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationData>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IncomingMessage {
     pub id: String,
     pub session_id: String,
@@ -44,6 +65,8 @@ pub struct IncomingMessage {
     pub media: Option<MediaMeta>,
     pub location: Option<LocationData>,
     pub poll: Option<PollData>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<EventData>,
 }
 
 impl IncomingMessage {
@@ -272,6 +295,67 @@ impl CallEvent {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EncEventResponseEvent {
+    pub session_id: String,
+    pub chat_jid: String,
+    pub sender_jid: String,
+    pub sender_pn: Option<String>,
+    pub event_message_id: String,
+    pub event_creator_jid: Option<String>,
+    pub enc_payload_b64: String,
+    pub enc_iv_b64: String,
+    pub timestamp: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EncPollVoteEvent {
+    pub session_id: String,
+    pub chat_jid: String,
+    pub sender_jid: String,
+    pub sender_pn: Option<String>,
+    pub poll_message_id: String,
+    pub poll_creator_jid: Option<String>,
+    pub enc_payload_b64: String,
+    pub enc_iv_b64: String,
+    pub timestamp: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GroupUpdateEvent {
+    pub session_id: String,
+    pub group_jid: String,
+    pub participant: Option<String>,
+    pub participant_pn: Option<String>,
+    pub action: serde_json::Value,
+    pub timestamp: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresenceEvent {
+    pub session_id: String,
+    pub from_jid: String,
+    pub status: String,
+    pub last_seen: Option<DateTime<Utc>>,
+    pub timestamp: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DisappearingModeChangedEvent {
+    pub session_id: String,
+    pub from_jid: String,
+    pub duration: u32,
+    pub timestamp: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewsletterLiveUpdateEvent {
+    pub session_id: String,
+    pub newsletter_jid: String,
+    pub messages: Vec<serde_json::Value>,
+    pub timestamp: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[allow(clippy::large_enum_variant)]
 pub enum AwapiEvent {
@@ -290,6 +374,12 @@ pub enum AwapiEvent {
     Receipt(ReceiptEvent),
     ChatPresence(ChatPresenceEvent),
     Call(CallEvent),
+    EventResponse(EncEventResponseEvent),
+    PollVote(EncPollVoteEvent),
+    GroupUpdate(GroupUpdateEvent),
+    Presence(PresenceEvent),
+    DisappearingModeChanged(DisappearingModeChangedEvent),
+    NewsletterLiveUpdate(NewsletterLiveUpdateEvent),
     Lagged {
         skipped: u64,
     },
@@ -309,6 +399,12 @@ impl AwapiEvent {
             AwapiEvent::Receipt(ev) => Some(&ev.session_id),
             AwapiEvent::ChatPresence(ev) => Some(&ev.session_id),
             AwapiEvent::Call(ev) => Some(&ev.session_id),
+            AwapiEvent::EventResponse(ev) => Some(&ev.session_id),
+            AwapiEvent::PollVote(ev) => Some(&ev.session_id),
+            AwapiEvent::GroupUpdate(ev) => Some(&ev.session_id),
+            AwapiEvent::Presence(ev) => Some(&ev.session_id),
+            AwapiEvent::DisappearingModeChanged(ev) => Some(&ev.session_id),
+            AwapiEvent::NewsletterLiveUpdate(ev) => Some(&ev.session_id),
             AwapiEvent::Lagged { .. } | AwapiEvent::Unknown => None,
         }
     }

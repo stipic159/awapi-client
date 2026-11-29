@@ -259,3 +259,54 @@ fn event_and_message_helpers_work() {
     assert_eq!(lagged.session_id(), None);
     assert!(lagged.as_message().is_none());
 }
+
+
+#[test]
+fn deserializes_v0_4_1_events_and_secret() {
+    let event_msg = r#"{
+        "type": "message",
+        "id": "EVT1",
+        "session_id": "sess-1",
+        "chat_jid": "120363012345678901@g.us",
+        "sender_jid": "79991234567@s.whatsapp.net",
+        "sender_pn": null,
+        "push_name": "Alice",
+        "from_me": false,
+        "is_group": true,
+        "timestamp": "2026-11-28T10:10:00Z",
+        "reply_to_id": null,
+        "mentioned_jids": [],
+        "text": null,
+        "media": null,
+        "location": null,
+        "poll": null,
+        "event": {
+            "name": "Weekly Sync",
+            "start_time": 1735689600,
+            "is_scheduled_call": true
+        }
+    }"#;
+    let parsed_msg: AwapiEvent = serde_json::from_str(event_msg).expect("valid event message");
+    assert_eq!(parsed_msg.as_message().unwrap().event.as_ref().unwrap().name, "Weekly Sync");
+
+    let rsvp = r#"{
+        "type": "event_response",
+        "session_id": "sess-1",
+        "chat_jid": "120363012345678901@g.us",
+        "sender_jid": "79991234567@s.whatsapp.net",
+        "sender_pn": null,
+        "event_message_id": "EVT1",
+        "event_creator_jid": null,
+        "enc_payload_b64": "AAAA",
+        "enc_iv_b64": "BBBB",
+        "timestamp": "2026-11-28T10:11:00Z"
+    }"#;
+    let parsed_rsvp: AwapiEvent = serde_json::from_str(rsvp).expect("valid event_response");
+    assert!(matches!(parsed_rsvp, AwapiEvent::EventResponse(_)));
+
+    let sent: awapi_client::types::MessageSentResponse = serde_json::from_str(
+        r#"{"message_id":"M1","chat_jid":"c@s.whatsapp.net","timestamp":"2026-11-28T10:00:00Z","message_secret":"deadbeef"}"#,
+    )
+    .unwrap();
+    assert_eq!(sent.message_secret.as_deref(), Some("deadbeef"));
+}

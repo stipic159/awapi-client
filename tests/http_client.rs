@@ -781,7 +781,11 @@ async fn waha_v0_3_0_endpoints_work() {
                 start_time: 1700000000,
                 end_time: None,
                 location_name: None,
+                location_latitude: None,
+                location_longitude: None,
+                location_address: None,
                 join_link: None,
+                is_scheduled_call: false,
                 extra_guests_allowed: false,
             })
             .await
@@ -1048,4 +1052,212 @@ async fn waha_v0_3_0_endpoints_work() {
     );
 
     assert!(requests.lock().unwrap().len() >= 45);
+}
+
+#[tokio::test]
+async fn v0_4_1_endpoints_work() {
+    use awapi_client::{
+        CallLinkMediaKind, DecryptEventResponseRequest, DecryptPollVoteRequest,
+        DeleteMessageForMeRequest, EventResponseKind, RespondEventRequest, SaveContactRequest,
+    };
+
+    let (base_url, requests) = spawn_mock_server(move |req| {
+        let target_path = req.target.split('?').next().unwrap_or(&req.target);
+        match (req.method.as_str(), target_path) {
+            ("POST", "/chat/event/respond") => MockResponse::json(
+                "200 OK",
+                r#"{"message_id":"RESP1","chat_jid":"7999@s.whatsapp.net","timestamp":"2026-11-29T10:00:00Z"}"#,
+            ),
+            ("POST", "/chat/event/decrypt-response") => MockResponse::json(
+                "200 OK",
+                r#"{"response":"going","timestamp_ms":1700000100000,"extra_guest_count":1}"#,
+            ),
+            ("POST", "/chat/poll/decrypt-vote") => {
+                MockResponse::json("200 OK", r#"{"selected_option_hashes_hex":["aa","bb"]}"#)
+            }
+            ("POST", "/chat/lock") => MockResponse::json("200 OK", r#"{"ok":true}"#),
+            ("POST", "/chat/delete-for-me") => MockResponse::json("200 OK", r#"{"ok":true}"#),
+            ("PUT", "/session/settings/link-previews") => {
+                MockResponse::json("200 OK", r#"{"ok":true}"#)
+            }
+            ("POST", "/session/app-state/resync") => MockResponse::json("200 OK", r#"{"ok":true}"#),
+            ("POST", "/user/contact") => MockResponse::json("200 OK", r#"{"ok":true}"#),
+            ("DELETE", "/user/contact/7999@s.whatsapp.net") => {
+                MockResponse::json("200 OK", r#"{"ok":true}"#)
+            }
+            ("POST", "/user/status-mute") => MockResponse::json("200 OK", r#"{"ok":true}"#),
+            ("GET", "/user/by-username/alice") => MockResponse::json(
+                "200 OK",
+                r#"{"status":"found","jid":"7999@s.whatsapp.net","pn_jid":null,"username":"alice","is_business":false,"verified_name":"Alice"}"#,
+            ),
+            ("GET", "/user/bots") => MockResponse::json("200 OK", r#"{"directory":{"bots":[]}}"#),
+            ("GET", "/user/profile/username") => {
+                MockResponse::json("200 OK", r#"{"username":"mybot"}"#)
+            }
+            ("POST", "/call/link") => MockResponse::json(
+                "200 OK",
+                r#"{"token":"tok123","url":"https://call.whatsapp.com/video/tok123","media":"video"}"#,
+            ),
+            ("GET", "/call/link/preview") => MockResponse::json(
+                "200 OK",
+                r#"{"token":"tok123","media":"video","creator_jid":"7999@s.whatsapp.net","creator_pn":null,"waiting_room_enabled":false,"is_admin":true}"#,
+            ),
+            ("POST", "/channel/live-updates") => {
+                MockResponse::json("200 OK", r#"{"ok":true,"ttl_seconds":300}"#)
+            }
+            ("GET", "/admin/overview") => MockResponse::json(
+                "200 OK",
+                r#"{"server":{"rss_bytes":1024,"virtual_bytes":2048,"total_sessions_ram_bytes":512,"total_sessions_disk_bytes":4096,"uptime_secs":42,"storage_mode":"unified","ws_connections":1,"webhook_delivered_total":5,"webhook_retried_total":1,"webhook_failed_total":0,"webhook_dropped_total":0},"sessions":[]}"#,
+            ),
+            ("POST", "/admin/sessions/s1/connect") => MockResponse::json(
+                "200 OK",
+                r#"{"session_id":"s1","name":"Session 1","state":"connecting","phone_jid":null,"qr_code":null,"pair_code":null}"#,
+            ),
+            ("POST", "/admin/sessions/s1/disconnect") => MockResponse::no_content(),
+            ("POST", "/admin/sessions/s1/logout") => MockResponse::no_content(),
+            ("GET", "/admin/sessions/s1/qr") => MockResponse::json(
+                "200 OK",
+                r#"{"session_id":"s1","state":"qr_pending","qr_code":"QR_DATA"}"#,
+            ),
+            ("POST", "/admin/sessions/s1/pair") => {
+                MockResponse::json("200 OK", r#"{"session_id":"s1","pair_code":"ABCD-1234"}"#)
+            }
+            _ => MockResponse::json(
+                "404 Not Found",
+                r#"{"error":{"code":"not_found","message":"unexpected route"}}"#,
+            ),
+        }
+    })
+    .await;
+
+    let client = AwapiClient::new(&base_url, "tok").unwrap();
+
+    assert_eq!(
+        client
+            .respond_event(RespondEventRequest {
+                to: "7999@s.whatsapp.net".into(),
+                event_message_id: "EV1".into(),
+                event_creator_jid: "7999@s.whatsapp.net".into(),
+                message_secret: "c2VjcmV0".into(),
+                response: EventResponseKind::Going,
+                extra_guest_count: Some(1),
+            })
+            .await
+            .unwrap()
+            .message_id,
+        "RESP1"
+    );
+    assert_eq!(
+        client
+            .decrypt_event_response(DecryptEventResponseRequest {
+                event_message_id: "EV1".into(),
+                event_creator_jid: "7999@s.whatsapp.net".into(),
+                responder_jid: "7999@s.whatsapp.net".into(),
+                message_secret: "c2VjcmV0".into(),
+                enc_payload_b64: "cGF5".into(),
+                enc_iv_b64: "aXY=".into(),
+            })
+            .await
+            .unwrap()
+            .response,
+        EventResponseKind::Going
+    );
+    assert_eq!(
+        client
+            .decrypt_poll_vote(DecryptPollVoteRequest {
+                poll_message_id: "POLL1".into(),
+                poll_creator_jid: "7999@s.whatsapp.net".into(),
+                voter_jid: "7999@s.whatsapp.net".into(),
+                message_secret: "c2VjcmV0".into(),
+                enc_payload_b64: "cGF5".into(),
+                enc_iv_b64: "aXY=".into(),
+            })
+            .await
+            .unwrap()
+            .selected_option_hashes_hex,
+        vec!["aa", "bb"]
+    );
+    assert!(client.lock_chat("7999@s.whatsapp.net", true).await.unwrap().ok);
+    assert!(
+        client
+            .delete_message_for_me(DeleteMessageForMeRequest {
+                chat_jid: "7999@s.whatsapp.net".into(),
+                message_id: "M1".into(),
+                participant_jid: None,
+                from_me: true,
+                delete_media: false,
+                message_timestamp: Some(1700000000),
+            })
+            .await
+            .unwrap()
+            .ok
+    );
+    assert!(client.set_link_previews_disabled(true).await.unwrap().ok);
+    assert!(client.resync_app_state().await.unwrap().ok);
+    assert!(
+        client
+            .save_contact(SaveContactRequest {
+                jid: "7999@s.whatsapp.net".into(),
+                full_name: Some("Alice".into()),
+                first_name: Some("Alice".into()),
+                save_on_primary_addressbook: true,
+            })
+            .await
+            .unwrap()
+            .ok
+    );
+    assert!(client.remove_contact("7999@s.whatsapp.net").await.unwrap().ok);
+    assert!(client.set_user_status_mute("7999@s.whatsapp.net", true).await.unwrap().ok);
+    assert_eq!(
+        client
+            .find_by_username("alice", Some("key1"))
+            .await
+            .unwrap()
+            .username
+            .as_deref(),
+        Some("alice")
+    );
+    assert!(client.list_bots().await.unwrap().directory["bots"].is_array());
+    assert_eq!(
+        client.get_own_username().await.unwrap().username.as_deref(),
+        Some("mybot")
+    );
+    assert_eq!(
+        client.create_call_link(CallLinkMediaKind::Video).await.unwrap().token,
+        "tok123"
+    );
+    assert!(
+        client
+            .preview_call_link("tok123", CallLinkMediaKind::Video)
+            .await
+            .unwrap()
+            .is_admin
+    );
+    assert_eq!(
+        client
+            .subscribe_channel_live_updates("123@newsletter")
+            .await
+            .unwrap()
+            .ttl_seconds,
+        Some(300)
+    );
+
+    let admin = AwapiAdminClient::new(&base_url, "admin_tok").unwrap();
+    assert_eq!(admin.overview().await.unwrap().server.uptime_secs, 42);
+    assert_eq!(
+        admin.connect_session("s1").await.unwrap().session_id,
+        "s1"
+    );
+    admin.disconnect_session("s1").await.unwrap();
+    admin.logout_session("s1").await.unwrap();
+    assert_eq!(
+        admin.session_qr("s1").await.unwrap().qr_code.as_deref(),
+        Some("QR_DATA")
+    );
+    assert_eq!(
+        admin.pair_session("s1", "79991234567").await.unwrap().pair_code,
+        "ABCD-1234"
+    );
+
+    assert_eq!(requests.lock().unwrap().len(), 22);
 }

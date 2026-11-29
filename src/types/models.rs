@@ -268,6 +268,8 @@ pub struct MessageSentResponse {
     pub message_id: String,
     pub chat_jid: String,
     pub timestamp: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_secret: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -625,4 +627,133 @@ pub struct ChannelFollowerDto {
     pub jid: String,
     pub phone_jid: Option<String>,
     pub role: String,
+}
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EventResponseKind {
+    Going,
+    NotGoing,
+    Maybe,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DecryptedEventResponse {
+    pub response: EventResponseKind,
+    pub timestamp_ms: Option<i64>,
+    pub extra_guest_count: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DecryptedPollVoteResponse {
+    pub selected_option_hashes_hex: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UsernameLookupResponse {
+    pub status: String,
+    pub jid: Option<String>,
+    pub pn_jid: Option<String>,
+    pub username: Option<String>,
+    pub is_business: bool,
+    pub verified_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OwnUsernameResponse {
+    pub username: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BotDirectoryResponse {
+    pub directory: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CallLinkMediaKind {
+    Audio,
+    Video,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CallLinkResponse {
+    pub token: String,
+    pub url: String,
+    pub media: CallLinkMediaKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CallLinkPreviewResponse {
+    pub token: String,
+    pub media: CallLinkMediaKind,
+    pub creator_jid: String,
+    pub creator_pn: Option<String>,
+    pub waiting_room_enabled: bool,
+    pub is_admin: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChannelLiveUpdatesResponse {
+    pub ok: bool,
+    pub ttl_seconds: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServerMemoryStatsDto {
+    pub rss_bytes: u64,
+    pub virtual_bytes: u64,
+    pub total_sessions_ram_bytes: usize,
+    pub total_sessions_disk_bytes: u64,
+    pub uptime_secs: u64,
+    pub storage_mode: String,
+    pub ws_connections: usize,
+    pub webhook_delivered_total: u64,
+    pub webhook_retried_total: u64,
+    pub webhook_failed_total: u64,
+    pub webhook_dropped_total: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionMemoryDto {
+    pub signal_bytes: usize,
+    pub appsync_bytes: usize,
+    pub protocol_bytes: usize,
+    pub quote_cache_bytes: usize,
+    pub presence_cache_bytes: usize,
+    pub total_ram_bytes: usize,
+    pub disk_bytes: u64,
+    pub identities_count: usize,
+    pub signal_sessions_count: usize,
+    pub prekeys_count: usize,
+    pub signed_prekeys_count: usize,
+    pub sender_keys_count: usize,
+    pub sync_keys_count: usize,
+    pub mutation_macs_count: usize,
+    pub lid_mappings_count: usize,
+    pub device_lists_count: usize,
+    pub group_metadata_count: usize,
+    pub sent_messages_count: usize,
+    pub msg_secrets_count: usize,
+    pub pending_inbound_count: usize,
+    pub quote_cache_count: usize,
+    pub presence_cache_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionOverviewDto {
+    pub record: SessionRecord,
+    pub state: SessionState,
+    pub phone_jid: Option<String>,
+    pub qr_code: Option<String>,
+    pub pair_code: Option<String>,
+    pub offline_sync_completed: bool,
+    pub memory: SessionMemoryDto,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminOverviewResponse {
+    pub server: ServerMemoryStatsDto,
+    pub sessions: Vec<AdminSessionOverviewDto>,
 }
